@@ -46,12 +46,6 @@ const MODES = [
   { value: "candy", label: "Candy Factory" },
   { value: "underground", label: "Underground" },
   { value: "duel", label: "Custom battle" },
-  { value: "chroma", label: "Shiny Elite" },
-  { value: "zone", label: "Normal capture" },
-  { value: "roam", label: "Roaming capture" },
-  { value: "gym", label: "Gym" },
-  { value: "event", label: "Event legend" },
-  { value: "raid", label: "Daily raid" },
 ];
 const STAGES = [
   { value: "capture", label: "Normal capture" },
@@ -68,7 +62,8 @@ const DEOXYS_FORMS = [
   { value: "38602", label: "Defense" },
   { value: "38603", label: "Speed" },
 ];
-const BOSS_BOARD_MODES = new Set(["elite", "chroma", "zone", "mega", "roam"]);
+const BOSS_BOARD_MODES = new Set(["elite", "chroma", "zone", "mega", "roam", "event"]);
+const STAGE_MODES = new Set(["elite", "mega"]);
 
 const TYPE_COLORS: Record<string, string> = {
   normal: "#9aa0aa",
@@ -189,6 +184,25 @@ function captureModeFor(id: number): string {
   return "zone";
 }
 
+function stageAvailable(stage: string, id: number): boolean {
+  if (stage === "capture") {
+    return DATA.mega.some((row) => row.id === id) || DATA.roam.some((row) => row.id === id) || DATA.zone.some((row) => row.id === id);
+  }
+  if (stage === "shiny") return DATA.chroma.some((row) => row.id === id);
+  return DATA.elite.some((row) => row.id === id);
+}
+
+function eliteBossChoices() {
+  const seen = new Set<number>();
+  const rows: { value: string; label: string }[] = [];
+  for (const row of [...DATA.elite, ...DATA.roam, ...DATA.events, ...DATA.zone]) {
+    if (seen.has(row.id)) continue;
+    seen.add(row.id);
+    rows.push({ value: String(row.id), label: row.name });
+  }
+  return rows;
+}
+
 function bossMeta(id: number) {
   return BOSS_META[String(id)] || { weather: "clear", night: false };
 }
@@ -267,6 +281,8 @@ export default function App() {
   const [setupOpen, setSetupOpen] = useState(false);
   const [baseline, setBaseline] = useState<number | null>(null);
   const [swapMode, setSwapMode] = useState(false);
+  const [eventFight, setEventFight] = useState(false);
+  const [exploreKind, setExploreKind] = useState("chapter");
   const [result, setResult] = useState<Record<string, unknown> | null>(null);
   const [log, setLog] = useState<BattleLogRow[]>([]);
   const [sampleWin, setSampleWin] = useState<boolean | null>(null);
@@ -303,7 +319,8 @@ export default function App() {
 
   const options = useMemo(() => {
     const list = (rows: Named[]) => rows.map((r) => ({ value: String(r.id), label: r.name }));
-    if (topMode === "elite") return list(DATA.elite);
+    if (topMode === "elite") return eliteBossChoices();
+    if (topMode === "mega") return list(DATA.mega);
     if (mode === "elite") return list(DATA.elite);
     if (mode === "chroma") return list(DATA.chroma);
     if (mode === "mega") return list(DATA.mega);
@@ -312,6 +329,8 @@ export default function App() {
     if (mode === "roam") return list(DATA.roam);
     if (mode === "league") return DATA.leagues.map((r) => ({ value: r, label: r[0].toUpperCase() + r.slice(1) }));
     if (mode === "gym") return DATA.gyms.map((g) => ({ value: String(g.id), label: g.name }));
+    if (mode === "chapter" && exploreKind === "gym") return DATA.gyms.map((g) => ({ value: String(g.id), label: g.name }));
+    if (mode === "chapter" && exploreKind === "raid") return DATA.raids.map((id) => ({ value: String(id), label: nameOf(id) }));
     if (mode === "chapter") return DATA.chapters.map((c) => ({ value: String(c.id), label: c.id + ". " + c.name }));
     if (mode === "candy") return DATA.candy.map((t) => ({ value: t, label: t }));
     if (mode === "underground") return DATA.under.map((t) => ({ value: t, label: t }));
@@ -320,7 +339,7 @@ export default function App() {
     if (mode === "raid") return DATA.raids.map((id) => ({ value: String(id), label: nameOf(id) }));
     if (mode === "worldboss" || mode === "worldCatch") return [{ value: "493", label: "Arceus" }];
     return [];
-  }, [mode, topMode]);
+  }, [mode, topMode, exploreKind]);
 
   const matches = useMemo(() => {
     const q = pick.trim().toLowerCase();
@@ -334,19 +353,21 @@ export default function App() {
   }, [enemyPick]);
   function applyStage(nextStage: string, bossId = target) {
     const id = Number(bossId);
-    setStage(nextStage);
+    const stageToUse = stageAvailable(nextStage, id) ? nextStage : STAGES.find((s) => stageAvailable(s.value, id))?.value || nextStage;
+    setStage(stageToUse);
+    setEventFight(false);
     setResult(null);
     setError("");
-    if (nextStage === "capture") {
-      const nextMode = captureModeFor(id);
+    if (stageToUse === "capture") {
+      const nextMode = topMode === "mega" && DATA.mega.some((row) => row.id === id) ? "mega" : captureModeFor(id);
       setMode(nextMode);
       setTier("0");
-    } else if (nextStage === "shiny") {
+    } else if (stageToUse === "shiny") {
       setMode("chroma");
       setTier("0");
     } else {
       setMode("elite");
-      setTier(nextStage);
+      setTier(stageToUse);
     }
   }
 
@@ -354,8 +375,9 @@ export default function App() {
     setTarget(next);
     setForme("");
     setBossOpen(false);
+    setEventFight(false);
     setResult(null);
-    if (topMode === "elite") applyStage(stage, next);
+    if (STAGE_MODES.has(topMode)) applyStage(stage, next);
   }
 
   function changeMode(next: string) {
@@ -365,9 +387,22 @@ export default function App() {
     setBossOpen(false);
     setResult(null);
     setError("");
+    setEventFight(false);
     if (next === "elite") {
       setTarget("150");
       applyStage("capture", "150");
+      return;
+    }
+    if (next === "mega") {
+      const id = String(DATA.mega[0].id);
+      setTarget(id);
+      applyStage("capture", id);
+      return;
+    }
+    if (next === "chapter") {
+      setExploreKind("chapter");
+      setMode("chapter");
+      setTarget("1");
       return;
     }
     const first = next === "elite" ? DATA.elite[0] : next === "chroma" ? DATA.chroma.find((x) => x.id === 71501) || DATA.chroma[0] : next === "mega" ? DATA.mega[0] : next === "zone" ? DATA.zone.find((x) => x.id === 150) || DATA.zone[0] : null;
@@ -396,7 +431,7 @@ export default function App() {
     const s = Number(seed);
     if (![100, 1000, 10000].includes(n)) return "Samples must be 100, 1,000, or 10,000.";
     if (!Number.isInteger(s) || s < 0 || s > 2147483647) return "Seed must be a whole number from 0 to 2147483647.";
-    const limit = teamLimit(mode);
+    const limit = teamLimit(mode === "chapter" && exploreKind === "raid" ? "raid" : mode);
     const party = team.slice(0, limit);
     if (!party.length) return "Add at least one Pokémon.";
     for (const m of party) {
@@ -414,10 +449,12 @@ export default function App() {
     if (mode === "chroma") return withForme({ ...base, mode: "elite", encounter: "chroma", tier: 0, target: numeric });
     if (mode === "mega") return { ...base, mode: "mega", tier: 1, target: numeric };
     if (mode === "chapterRaid") return { ...base, mode: "elite", encounter: "chapterRaid", tier: 0, target: numeric };
+    if (eventFight && DATA.events.some((row) => row.id === numeric)) return { ...base, mode: "event", target: numeric };
     if (mode === "zone") return withForme({ ...base, mode: "zone", tier: 0, target: numeric });
     if (mode === "roam") return { ...base, mode: "roam", target: numeric, masterBall };
     if (mode === "league") return { ...base, mode: "elite", encounter: "league", tier: Number(leagueTier), target };
-    if (mode === "gym") return { ...base, mode: "gym", target: numeric };
+    if (mode === "gym" || (mode === "chapter" && exploreKind === "gym")) return { ...base, mode: "gym", target: numeric };
+    if (mode === "chapter" && exploreKind === "raid") return { ...base, mode: "raid", target: numeric };
     if (mode === "chapter") return { ...base, mode: "chapter", target: numeric };
     if (mode === "tower") return { ...base, mode: "tower", target: "normal", fromFloor: Number(fromFloor), date };
     if (mode === "candy") return { ...base, mode: "candy", target, fromFloor: Number(fromFloor), date };
@@ -471,7 +508,7 @@ export default function App() {
     }, 20);
   }
 
-  const limit = teamLimit(mode);
+  const limit = teamLimit(mode === "chapter" && exploreKind === "raid" ? "raid" : mode);
   const damage = result && Array.isArray(result.damage) ? (result.damage as number[]) : [];
   const nRuns = result && typeof result.n === "number" ? result.n : 0;
   const depth = result && result.depth && typeof result.depth === "object" ? (result.depth as Record<string, number>) : null;
@@ -485,12 +522,13 @@ export default function App() {
   const foeId = mode === "duel" ? enemies[0]?.id : Number(forme || target) || (mode === "worldboss" || mode === "worldCatch" ? 493 : 150);
   const rateLabel = mode === "tower" || mode === "candy" || mode === "underground" || mode === "bloc" ? "Clear rate" : "Win rate";
   const modeLabel = MODES.find((m) => m.value === topMode)?.label || mode;
-  const stageLabel = topMode === "elite" ? STAGES.find((s) => s.value === stage)?.label || stage : MODES.find((m) => m.value === mode)?.label || mode;
+  const stageLabel = STAGE_MODES.has(topMode) ? STAGES.find((s) => s.value === stage)?.label || stage : MODES.find((m) => m.value === mode)?.label || mode;
   const bossTypes = DATA.dex.find((p) => p.id === foeId)?.types || DATA.dex.find((p) => p.id === Number(target))?.types || [];
   const meta = bossMeta(Number(forme || target) || 150);
   const weatherLabel = WEATHER_LABEL[meta.weather] || meta.weather;
-  const bossChoices = topMode === "elite" ? DATA.elite.map((r) => ({ value: String(r.id), label: r.name })) : options;
-  const showBoard = topMode === "elite" || BOSS_BOARD_MODES.has(topMode);
+  const bossChoices = topMode === "elite" ? eliteBossChoices() : topMode === "mega" ? DATA.mega.map((r) => ({ value: String(r.id), label: r.name })) : options;
+  const showBoard = STAGE_MODES.has(topMode) || BOSS_BOARD_MODES.has(topMode);
+  const showStages = STAGE_MODES.has(topMode);
 
   const selected = team[openMember ?? 0];
   const selectedIndex = openMember ?? 0;
@@ -662,6 +700,32 @@ export default function App() {
             <section className="mode-extra">
               <h2>{modeLabel}</h2>
               <div className="grid cols-3">
+                {topMode === "chapter" ? (
+                  <Field label="Encounter">
+                    <select
+                      value={exploreKind}
+                      onChange={(e) => {
+                        const next = e.target.value;
+                        setExploreKind(next);
+                        setResult(null);
+                        if (next === "gym") {
+                          setMode("gym");
+                          setTarget("1");
+                        } else if (next === "raid") {
+                          setMode("raid");
+                          setTarget(String(DATA.raids[0]));
+                        } else {
+                          setMode("chapter");
+                          setTarget("1");
+                        }
+                      }}
+                    >
+                      <option value="chapter">Chapter route</option>
+                      <option value="gym">Gym</option>
+                      <option value="raid">Daily raid</option>
+                    </select>
+                  </Field>
+                ) : null}
                 {mode !== "duel" ? (
                   <Field label="Opponent">
                     <select value={options.some((o) => o.value === target) ? target : options[0]?.value || target} onChange={(e) => setTarget(e.target.value)}>
@@ -753,13 +817,26 @@ export default function App() {
             </section>
           ) : null}
 
-          {topMode === "elite" ? (
-            <div className="stage-row" role="tablist" aria-label="Stage">
-              {STAGES.map((s) => (
-                <button key={s.value} type="button" role="tab" aria-pressed={stage === s.value} className={stage === s.value ? "on" : ""} onClick={() => applyStage(s.value)}>
-                  {s.label}
-                </button>
-              ))}
+          {showStages ? (
+            <div className="stage-strip">
+              <div className="stage-row" role="tablist" aria-label="Stage">
+                {STAGES.map((s) => {
+                  const enabled = stageAvailable(s.value, Number(target));
+                  return (
+                    <button
+                      key={s.value}
+                      type="button"
+                      role="tab"
+                      aria-pressed={stage === s.value}
+                      disabled={!enabled}
+                      className={stage === s.value ? "on" : ""}
+                      onClick={() => applyStage(s.value)}
+                    >
+                      {s.label}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
           ) : null}
           {showBoard ? (
@@ -770,6 +847,19 @@ export default function App() {
                 <label className="shiny-check">
                   <input type="checkbox" checked={masterBall} onChange={(e) => setMasterBall(e.target.checked)} />
                   Master Ball available
+                </label>
+              ) : null}
+              {DATA.events.some((row) => row.id === Number(target)) && stage === "capture" ? (
+                <label className="shiny-check">
+                  <input
+                    type="checkbox"
+                    checked={eventFight}
+                    onChange={(e) => {
+                      setEventFight(e.target.checked);
+                      setResult(null);
+                    }}
+                  />
+                  Event legend
                 </label>
               ) : null}
             </p>
