@@ -665,34 +665,36 @@ export default function App() {
                 ) : null}
               </div>
               <div className="vs-scene">
-                <svg className="vs-art" viewBox="0 0 640 180" aria-hidden="true">
+                <svg className="vs-art" viewBox="0 0 640 200" aria-hidden="true">
                   <defs>
-                    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="0" stopColor="#7a68b4" />
-                      <stop offset="1" stopColor="#3d4d86" />
+                    <linearGradient id="arena-sky" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0" stopColor="#8fd0f2" />
+                      <stop offset="0.55" stopColor="#c8ebc4" />
+                      <stop offset="1" stopColor="#7dbe62" />
+                    </linearGradient>
+                    <linearGradient id="arena-field" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0" stopColor="#6aaa4e" />
+                      <stop offset="1" stopColor="#3f7d38" />
                     </linearGradient>
                   </defs>
-                  <rect width="640" height="180" fill="url(#sky)" />
-                  <circle cx="520" cy="36" r="16" fill="#f3e6a8" />
-                  <g fill="#2a335c" opacity="0.9">
-                    <rect x="20" y="108" width="28" height="50" />
-                    <rect x="54" y="88" width="36" height="70" />
-                    <rect x="98" y="118" width="22" height="40" />
-                    <rect x="500" y="96" width="30" height="62" />
-                    <rect x="538" y="78" width="42" height="80" />
-                    <rect x="588" y="112" width="28" height="46" />
-                  </g>
-                  <ellipse cx="210" cy="148" rx="70" ry="12" fill="#d7e6ff" opacity="0.35" />
-                  <ellipse cx="470" cy="148" rx="70" ry="12" fill="#d7e6ff" opacity="0.35" />
+                  <rect width="640" height="200" fill="url(#arena-sky)" />
+                  <ellipse cx="120" cy="78" rx="90" ry="22" fill="#d7efc8" opacity="0.7" />
+                  <ellipse cx="500" cy="70" rx="110" ry="24" fill="#cfe9c0" opacity="0.65" />
+                  <path d="M0 92 C 80 70, 160 104, 250 86 C 340 68, 430 100, 520 82 C 580 72, 620 88, 640 84 L 640 200 L 0 200 Z" fill="url(#arena-field)" />
+                  <path d="M0 92 C 80 70, 160 104, 250 86 C 340 68, 430 100, 520 82 C 580 72, 620 88, 640 84" fill="none" stroke="#e7f6d8" strokeWidth="2" opacity="0.7" />
+                  <ellipse cx="168" cy="158" rx="78" ry="18" fill="#2f6a32" opacity="0.55" />
+                  <ellipse cx="168" cy="154" rx="70" ry="14" fill="#d9c27a" />
+                  <ellipse cx="168" cy="152" rx="58" ry="10" fill="#f0e2a8" />
+                  <ellipse cx="478" cy="132" rx="70" ry="16" fill="#2f6a32" opacity="0.5" />
+                  <ellipse cx="478" cy="128" rx="62" ry="12" fill="#d9c27a" />
+                  <ellipse cx="478" cy="126" rx="50" ry="8" fill="#f0e2a8" />
                 </svg>
-                <div className="vs-fighter">
+                <div className="vs-fighter lead">
                   {lead ? <Sprite id={lead.id} shiny={lead.shiny} alt={nameOf(lead.id)} /> : <span className="sprite fallback">?</span>}
-                  <i />
                 </div>
                 <b>VS</b>
-                <div className="vs-fighter">
+                <div className="vs-fighter foe">
                   {Number.isFinite(foeId) ? <Sprite id={foeId} shiny={mode === "chroma"} alt={opponentLabel} /> : null}
-                  <i />
                 </div>
               </div>
             </section>
