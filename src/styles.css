@@ -502,6 +502,16 @@ h1, h2, h3, p { margin: 0; }
 .field { display: grid; gap: 4px; font-size: 13px; font-weight: 700; }
 .callout { margin-top: 10px; padding: 10px 12px; border-radius: 8px; }
 .callout.warn { background: #fff4e8; color: #9a3412; }
+.taste-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.taste-chips button {
+  border: 1px solid rgba(15, 23, 42, 0.2);
+  border-radius: 999px;
+  padding: 4px 8px;
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+}
+.taste-chips button.on { outline: 2px solid #1f2937; }
 .tool-foot { margin-top: 28px; color: var(--muted); font-size: 13px; }
 .sprite { display: block; object-fit: contain; background: transparent; }
 .sprite.fallback {

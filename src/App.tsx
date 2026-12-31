@@ -2,6 +2,8 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import rawData from "./data.json";
 import spriteMap from "./sprite-map.json";
 import bossMetaRaw from "./boss-meta.json";
+import chapterLocationsRaw from "./chapter-locations.json";
+import bannerFoesRaw from "./banner-foes.json";
 import { boot, bootSync } from "./engine";
 import { applyTheme, persistTheme, readStoredTheme, resolveTheme, systemTheme, type Theme } from "./theme";
 import type { BattleLogRow, Member, Named, PageData, SimApi } from "./types";
@@ -9,6 +11,23 @@ import type { BattleLogRow, Member, Named, PageData, SimApi } from "./types";
 const DATA = rawData as PageData;
 const SPRITES = spriteMap as Record<string, number>;
 const BOSS_META = bossMetaRaw as Record<string, { weather: string; night: boolean; region?: string }>;
+const CHAPTER_LOCATIONS = chapterLocationsRaw as Record<string, string>;
+const BANNER_FOES = bannerFoesRaw as {
+  gyms: Record<string, { id: number; level: number }>;
+  chapters: Record<string, { id: number; level: number }>;
+  leagues: Record<string, string>;
+  underground: Record<string, number>;
+  towerTypes: (string[] | null)[];
+  candy: Record<string, number>;
+};
+const TASTE_COLORS: Record<string, string> = {
+  atk: "#ff5a4e",
+  def: "#ffd23f",
+  spa: "#4ea3ff",
+  spd: "#4fd16b",
+  spe: "#ff8ad1",
+  all: "#d9a8ff",
+};
 const WEATHER_LABEL: Record<string, string> = {
   clear: "Clear",
   psyche: "Psychic Terrain",
@@ -35,7 +54,7 @@ const TASTES = [
 ];
 const MODES = [
   { value: "elite", label: "Elite Challenge" },
-  { value: "mega", label: "Mega capture" },
+  { value: "mega", label: "Mega Elite" },
   { value: "chapterRaid", label: "Chapter Mega" },
   { value: "bloc", label: "Pokéblock boss" },
   { value: "worldboss", label: "World shield" },
@@ -207,6 +226,16 @@ function eliteBossChoices() {
   return rows;
 }
 
+function chapterRaidLabel(row: { id: number; name: string; region: string }) {
+  const place = CHAPTER_LOCATIONS[String(row.id)];
+  const region = row.region[0].toUpperCase() + row.region.slice(1);
+  return place ? `${row.name} · ${place} · ${region}` : `${row.name} · ${region}`;
+}
+
+function firstOfType(type: string) {
+  return DATA.dex.find((p) => p.types.includes(type))?.id || 25;
+}
+
 function bossMeta(id: number) {
   return BOSS_META[String(id)] || { weather: "clear", night: false };
 }
@@ -328,7 +357,7 @@ export default function App() {
     if (mode === "elite") return list(DATA.elite);
     if (mode === "chroma") return list(DATA.chroma);
     if (mode === "mega") return list(DATA.mega);
-    if (mode === "chapterRaid") return DATA.chapterRaid.map((r) => ({ value: String(r.id), label: r.name + " · " + r.region }));
+    if (mode === "chapterRaid") return DATA.chapterRaid.map((r) => ({ value: String(r.id), label: chapterRaidLabel(r) }));
     if (mode === "zone") return list(DATA.zone);
     if (mode === "roam") return list(DATA.roam);
     if (mode === "league") return DATA.leagues.map((r) => ({ value: r, label: r[0].toUpperCase() + r.slice(1) }));
@@ -411,7 +440,7 @@ export default function App() {
     }
     const first = next === "elite" ? DATA.elite[0] : next === "chroma" ? DATA.chroma.find((x) => x.id === 71501) || DATA.chroma[0] : next === "mega" ? DATA.mega[0] : next === "zone" ? DATA.zone.find((x) => x.id === 150) || DATA.zone[0] : null;
     if (next === "league") setTarget("kanto");
-    else if (next === "candy") setTarget("normal");
+    else if (next === "tower" || next === "candy") setTarget("normal");
     else if (next === "underground") setTarget("flooded");
     else if (next === "worldboss" || next === "worldCatch") setTarget("493");
     else if (next === "gym" || next === "chapter") setTarget("1");
@@ -518,20 +547,42 @@ export default function App() {
   const depth = result && result.depth && typeof result.depth === "object" ? (result.depth as Record<string, number>) : null;
   const interval = result && Array.isArray(result.interval) ? (result.interval as number[]) : null;
 
+  const bannerFoe = (() => {
+    if (mode === "duel") return { id: enemies[0]?.id || 0, level: enemies[0]?.level || 100 };
+    if (mode === "worldboss" || mode === "worldCatch") return { id: 493, level: 100 };
+    if (mode === "gym") return BANNER_FOES.gyms[target] || { id: 74, level: 14 };
+    if (mode === "chapter") return BANNER_FOES.chapters[target] || { id: 16, level: 2 };
+    if (mode === "league") {
+      const chapter = BANNER_FOES.leagues[target];
+      return (chapter && BANNER_FOES.chapters[chapter]) || { id: 87, level: 77 };
+    }
+    if (mode === "underground") return { id: BANNER_FOES.underground[target] || 3, level: 100 };
+    if (mode === "raid") return { id: Number(target) || 25, level: 100 };
+    if (mode === "candy") return { id: BANNER_FOES.candy[target] || 18, level: Math.min(100, Number(fromFloor) || 1) };
+    if (mode === "tower") {
+      const floor = Math.max(1, Number(fromFloor) || 1);
+      const types = BANNER_FOES.towerTypes[(floor - 1) % BANNER_FOES.towerTypes.length];
+      return { id: types?.[0] ? firstOfType(types[0]) : 19, level: Math.min(100, floor + 5) };
+    }
+    if (mode === "bloc") return { id: Number(target) || 143, level: 100 };
+    return { id: Number(forme || target) || 150, level: 100 };
+  })();
   const opponentLabel =
     mode === "duel"
       ? enemies.map((m) => nameOf(m.id)).join(", ") || "Custom opponent"
-      : options.find((o) => o.value === target)?.label || target;
+      : mode === "chapterRaid"
+        ? chapterRaidLabel(DATA.chapterRaid.find((r) => String(r.id) === target) || DATA.chapterRaid[0])
+        : options.find((o) => o.value === target)?.label || target;
   const lead = team[0];
-  const foeId = mode === "duel" ? enemies[0]?.id : Number(forme || target) || (mode === "worldboss" || mode === "worldCatch" ? 493 : 150);
+  const foeId = bannerFoe.id;
   const rateLabel = mode === "tower" || mode === "candy" || mode === "underground" || mode === "bloc" ? "Clear rate" : "Win rate";
   const modeLabel = MODES.find((m) => m.value === topMode)?.label || mode;
-  const stageLabel = STAGE_MODES.has(topMode) ? STAGES.find((s) => s.value === stage)?.label || stage : MODES.find((m) => m.value === mode)?.label || mode;
+  const stageLabel = STAGE_MODES.has(topMode) ? STAGES.find((s) => s.value === stage)?.label || stage : opponentLabel;
   const bossTypes = DATA.dex.find((p) => p.id === foeId)?.types || DATA.dex.find((p) => p.id === Number(target))?.types || [];
   const meta = bossMeta(Number(forme || target) || 150);
   const weatherLabel = WEATHER_LABEL[meta.weather] || meta.weather;
   const bossChoices = topMode === "elite" ? eliteBossChoices() : topMode === "mega" ? DATA.mega.map((r) => ({ value: String(r.id), label: r.name })) : options;
-  const showBoard = STAGE_MODES.has(topMode) || BOSS_BOARD_MODES.has(topMode);
+  const showBoard = true;
   const showStages = STAGE_MODES.has(topMode);
 
   const selected = team[openMember ?? 0];
@@ -638,18 +689,20 @@ export default function App() {
               <div className="boss-copy">
                 <p className="boss-kicker">{modeLabel} · {stageLabel}</p>
                 <div className="boss-title">
-                  <h2>{forme ? nameOf(Number(forme)) : opponentLabel}</h2>
+                  <h2>{mode === "chapterRaid" || mode === "duel" ? opponentLabel : forme ? nameOf(Number(forme)) : nameOf(foeId)}</h2>
                   <span className="version-badge">v1.6.0</span>
                 </div>
                 <div className="boss-chips">
-                  <span className="lv">Lv.100</span>
+                  <span className="lv">Lv.{bannerFoe.level}</span>
                   {bossTypes.map((type) => (
                     <span key={type} className="type-chip">{type[0].toUpperCase() + type.slice(1)}</span>
                   ))}
                 </div>
-                <button type="button" className="choose-boss" onClick={() => setBossOpen((v) => !v)}>
-                  {bossOpen ? "Close list ▴" : "Choose boss ▾"}
-                </button>
+                {mode !== "duel" ? (
+                  <button type="button" className="choose-boss" onClick={() => setBossOpen((v) => !v)}>
+                    {bossOpen ? "Close list ▴" : "Choose boss ▾"}
+                  </button>
+                ) : null}
                 {Number(target) === 386 || forme ? (
                   <div className="form-row">
                     {DEOXYS_FORMS.map((form) => (
@@ -702,7 +755,8 @@ export default function App() {
                 </div>
               </div>
             </section>
-          ) : (
+          ) : null}
+          {!STAGE_MODES.has(topMode) && topMode !== "elite" && topMode !== "mega" && topMode !== "chapterRaid" ? (
             <section className="mode-extra">
               <h2>{modeLabel}</h2>
               <div className="grid cols-3">
@@ -754,10 +808,30 @@ export default function App() {
                 ) : null}
                 {mode === "bloc" ? (
                   <Field label="Taste">
-                    <select value={flavor} onChange={(e) => setFlavor(e.target.value)}>
-                      <option value="all">Weekend · All</option>
-                      {TASTES.filter((t) => t.value).map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
+                    <select
+                      className="taste-select"
+                      value={flavor}
+                      onChange={(e) => setFlavor(e.target.value)}
+                      style={{ background: TASTE_COLORS[flavor] || TASTE_COLORS.all, color: "#1f2937" }}
+                    >
+                      <option value="all" style={{ background: TASTE_COLORS.all }}>Weekend · All</option>
+                      {TASTES.filter((t) => t.value).map((t) => (
+                        <option key={t.value} value={t.value} style={{ background: TASTE_COLORS[t.value] }}>{t.label}</option>
+                      ))}
                     </select>
+                    <span className="taste-chips">
+                      {["all", "atk", "def", "spa", "spd", "spe"].map((key) => (
+                        <button
+                          key={key}
+                          type="button"
+                          className={flavor === key ? "on" : ""}
+                          style={{ background: TASTE_COLORS[key], color: "#1f2937" }}
+                          onClick={() => setFlavor(key)}
+                        >
+                          {key === "all" ? "All" : TASTES.find((t) => t.value === key)?.label}
+                        </button>
+                      ))}
+                    </span>
                   </Field>
                 ) : null}
                 {mode === "tower" || mode === "candy" ? (
@@ -791,9 +865,9 @@ export default function App() {
                 ) : null}
               </div>
             </section>
-          )}
+          ) : null}
 
-          {bossOpen && showBoard ? (
+          {bossOpen && (topMode === "elite" || topMode === "mega" || topMode === "chapterRaid" || mode === "bloc") ? (
             <section className="boss-picker">
               <div className="picker-tools">
                 <select value={bossRegion} onChange={(e) => setBossRegion(e.target.value)} aria-label="Region">
@@ -820,6 +894,17 @@ export default function App() {
                   </div>
                 </div>
               ))}
+            </section>
+          ) : null}
+          {bossOpen && !(topMode === "elite" || topMode === "mega" || topMode === "chapterRaid" || mode === "bloc") && mode !== "duel" ? (
+            <section className="boss-picker">
+              <div className="picker-grid">
+                {options.map((row) => (
+                  <button key={row.value} type="button" className={row.value === target ? "on" : ""} onClick={() => chooseBoss(row.value)}>
+                    <span>{row.label}</span>
+                  </button>
+                ))}
+              </div>
             </section>
           ) : null}
 
