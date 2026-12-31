@@ -192,11 +192,15 @@ function stageAvailable(stage: string, id: number): boolean {
   return DATA.elite.some((row) => row.id === id);
 }
 
+function isMegaBoss(id: number) {
+  return DATA.mega.some((row) => row.id === id);
+}
+
 function eliteBossChoices() {
   const seen = new Set<number>();
   const rows: { value: string; label: string }[] = [];
   for (const row of [...DATA.elite, ...DATA.roam, ...DATA.events, ...DATA.zone]) {
-    if (seen.has(row.id)) continue;
+    if (seen.has(row.id) || isMegaBoss(row.id)) continue;
     seen.add(row.id);
     rows.push({ value: String(row.id), label: row.name });
   }
