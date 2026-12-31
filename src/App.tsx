@@ -1122,7 +1122,7 @@ export default function App() {
           {rulesOpen ? (
             <div className="rules-body">
               <p>Base catch chance on a win is 3/255 (about 1.18%). Stalemates compare remaining HP as a share of team maximum HP, including fainted members.</p>
-              <p>This simulator uses live game 0.6.401 battle data. Taste bonuses, shiny Dex bonus, and disabled moves follow the same setup as the guide tool.</p>
+              <p>This simulator uses live game 0.6.41 battle data. Taste bonuses, shiny Dex bonus, and disabled moves follow the same setup as the guide tool.</p>
             </div>
           ) : null}
 
@@ -1211,7 +1211,7 @@ export default function App() {
             </section>
           ) : null}
 
-          <p className="tool-foot">Game v0.6.401 · Site v1.4.1 · Data updated 2026-12-28</p>
+          <p className="tool-foot">Game v0.6.41 · Site v1.4.1 · Data updated 2026-12-31</p>
         </main>
       </div>
     </div>
