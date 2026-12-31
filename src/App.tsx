@@ -4,11 +4,11 @@ import spriteMap from "./sprite-map.json";
 import bossMetaRaw from "./boss-meta.json";
 import { boot, bootSync } from "./engine";
 import { applyTheme, persistTheme, readStoredTheme, resolveTheme, systemTheme, type Theme } from "./theme";
-import type { BattleLogRow, DexEntry, Member, Named, PageData, SimApi } from "./types";
+import type { BattleLogRow, Member, Named, PageData, SimApi } from "./types";
 
 const DATA = rawData as PageData;
 const SPRITES = spriteMap as Record<string, number>;
-const BOSS_META = bossMetaRaw as Record<string, { weather: string; night: boolean }>;
+const BOSS_META = bossMetaRaw as Record<string, { weather: string; night: boolean; region?: string }>;
 const WEATHER_LABEL: Record<string, string> = {
   clear: "Clear",
   psyche: "Psychic Terrain",
@@ -112,13 +112,43 @@ function blank(id: number): Member {
   return { id, level: 100, rank: 5, shiny: true, shinyBonus: 0, taste: "", tastePct: 20, penalty: "", penaltyPct: 20, ban: [] };
 }
 
-const EXAMPLE: Member[] = [
-  { ...blank(249), taste: "atk", penalty: "spa" },
-  { ...blank(442), taste: "atk", penalty: "spa" },
-  { ...blank(73021), taste: "atk", penalty: "spa" },
-  { ...blank(435), taste: "atk", penalty: "spa" },
-  { ...blank(589), taste: "def", penalty: "spa" },
-  { ...blank(103), taste: "spd", penalty: "atk" },
+function guideMember(id: number): Member {
+  return { id, level: 100, rank: 0, shiny: false, shinyBonus: 0, taste: "", tastePct: 20, penalty: "", penaltyPct: 20, ban: [] };
+}
+
+const EXAMPLE: Member[] = [248, 94, 212, 47, 442, 130].map(guideMember);
+const REGIONS = ["kanto", "johto", "hoenn", "sinnoh", "unova", "kalos"];
+const GUIDE = "https://eeeeeeeedison.github.io/pokecatch-online-guide/en";
+const SIDEBAR = [
+  { title: "Team Guides", tone: "red", items: [
+    ["Progression", GUIDE + "/guides/progression"],
+    ["Zero-to-All Route", GUIDE + "/guides/zero-to-all"],
+    ["Elite Challenges", GUIDE + "/guides/elite-challenges"],
+    ["Pokéblock Boss", GUIDE + "/guides/pokeblock-boss"],
+    ["Underground", GUIDE + "/guides/underground"],
+    ["Candy Factory", GUIDE + "/guides/candy-factory"],
+  ]},
+  { title: "Priority & Tiers", tone: "green", items: [
+    ["Growth Route", GUIDE + "/tiers/growth-route"],
+    ["Core Training", GUIDE + "/tiers/core-training"],
+    ["Tower Training", GUIDE + "/tiers/tower-training"],
+    ["Shiny Trades", GUIDE + "/tiers/shiny-trades"],
+  ]},
+  { title: "Tools", tone: "blue", items: [
+    ["My Box", GUIDE + "/tools/my-box"],
+    ["Elite Rewards", GUIDE + "/tools/elite-rewards"],
+    ["Win Rate Simulator", GUIDE + "/tools/win-rate"],
+  ]},
+  { title: "Reference", tone: "purple", items: [
+    ["Pokédex", GUIDE + "/reference/pokedex"],
+    ["AFK Farming", GUIDE + "/reference/afk-farming"],
+    ["Honey Tree", GUIDE + "/reference/honey-tree"],
+    ["Mega Evolution", GUIDE + "/reference/mega-evolution"],
+    ["Boss Aura", GUIDE + "/reference/boss-aura"],
+    ["Trade Market", GUIDE + "/reference/trade-market"],
+    ["Game Corner", GUIDE + "/reference/game-corner"],
+    ["Secrets & Puzzles", GUIDE + "/reference/secrets-puzzles"],
+  ]},
 ];
 
 function teamLimit(mode: string): number {
@@ -136,9 +166,9 @@ function Sprite({ id, shiny, alt }: { id: number; shiny?: boolean; alt: string }
   const [step, setStep] = useState(0);
   useEffect(() => setStep(0), [id, shiny]);
   const sources = [
+    `https://eeeeeeeedison.github.io/pokecatch-online-guide/sprites/pokemon/${spriteId(id)}.png`,
     `https://pokecatch-online.app/assets/pokemon/${shiny ? "shiny/" : ""}${id}.png`,
     `https://pokecatch-online.app/assets/pokemon/${id}.png`,
-    `https://eeeeeeeedison.github.io/pokecatch-online-guide/sprites/pokemon/${spriteId(id)}.png`,
   ];
   if (step >= sources.length) {
     return <span className={"sprite fallback" + (shiny ? " shiny" : "")}>{alt.slice(0, 1)}</span>;
@@ -177,23 +207,17 @@ function ModeIcon({ mode }: { mode: string }) {
     candy: "M7 10l4-4 8 8-4 4z",
     underground: "M3 19l4-11 5-4 5 4 4 11z",
     duel: "M4 5l7 7-7 7M13 5l7 7-7 7",
+    chroma: "M12 3l2.2 6.6H21l-5.4 4 2.1 6.4L12 16.8 6.3 20l2.1-6.4L3 9.6h6.8z",
+    zone: "M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16z",
+    roam: "M4 12h16M14 6l6 6-6 6",
+    gym: "M5 20V8l7-4 7 4v12",
+    event: "M12 3l2 6h6l-5 4 2 6-5-4-5 4 2-6-5-4h6z",
+    raid: "M4 7h16v10H4zM8 7V5h8v2",
   };
   return (
     <svg viewBox="0 0 24 24" aria-hidden="true">
       <path d={paths[mode] || "M5 12h14"} />
     </svg>
-  );
-}
-
-function TypePills({ types }: { types: string[] }) {
-  return (
-    <span className="types">
-      {types.map((t) => (
-        <span key={t} className="type" style={{ background: TYPE_COLORS[t] || "#64748b" }}>
-          {t}
-        </span>
-      ))}
-    </span>
   );
 }
 
@@ -215,9 +239,9 @@ export default function App() {
   const [sim, setSim] = useState<SimApi | null>(bootSync());
   const [bootError, setBootError] = useState("");
   const [topMode, setTopMode] = useState("elite");
-  const [stage, setStage] = useState("shiny");
-  const [mode, setMode] = useState("chroma");
-  const [target, setTarget] = useState("71501");
+  const [stage, setStage] = useState("capture");
+  const [mode, setMode] = useState("zone");
+  const [target, setTarget] = useState("150");
   const [forme, setForme] = useState("");
   const [tier, setTier] = useState("5");
   const [bossOpen, setBossOpen] = useState(false);
@@ -229,16 +253,20 @@ export default function App() {
   const [boost, setBoost] = useState("1");
   const [shieldType, setShieldType] = useState("");
   const [masterBall, setMasterBall] = useState(false);
-  const [runs, setRuns] = useState("1000");
+  const [runs, setRuns] = useState("100");
   const [seed, setSeed] = useState("2026");
   const [team, setTeam] = useState<Member[]>(EXAMPLE);
   const [enemies, setEnemies] = useState<Member[]>([blank(150)]);
   const [pick, setPick] = useState("");
   const [enemyPick, setEnemyPick] = useState("");
-  const [dexQuery, setDexQuery] = useState("");
-  const [dexId, setDexId] = useState(150);
-  const [atkType, setAtkType] = useState("fire");
   const [error, setError] = useState("");
+  const [bossQuery, setBossQuery] = useState("");
+  const [bossRegion, setBossRegion] = useState("all");
+  const [movesOpen, setMovesOpen] = useState(false);
+  const [rulesOpen, setRulesOpen] = useState(false);
+  const [setupOpen, setSetupOpen] = useState(false);
+  const [baseline, setBaseline] = useState<number | null>(null);
+  const [swapMode, setSwapMode] = useState(false);
   const [result, setResult] = useState<Record<string, unknown> | null>(null);
   const [log, setLog] = useState<BattleLogRow[]>([]);
   const [sampleWin, setSampleWin] = useState<boolean | null>(null);
@@ -304,12 +332,6 @@ export default function App() {
     if (!q) return [];
     return DATA.dex.filter((p) => p.name.toLowerCase().includes(q) || String(p.id) === q).slice(0, 8);
   }, [enemyPick]);
-  const dexMatches = useMemo(() => {
-    const q = dexQuery.trim().toLowerCase();
-    const rows = !q ? DATA.dex.filter((p) => p.id === dexId) : DATA.dex.filter((p) => p.name.toLowerCase().includes(q) || String(p.id) === q);
-    return rows.slice(0, 12);
-  }, [dexQuery, dexId]);
-
   function applyStage(nextStage: string, bossId = target) {
     const id = Number(bossId);
     setStage(nextStage);
@@ -455,14 +477,6 @@ export default function App() {
   const depth = result && result.depth && typeof result.depth === "object" ? (result.depth as Record<string, number>) : null;
   const interval = result && Array.isArray(result.interval) ? (result.interval as number[]) : null;
 
-  const dex = DATA.dex.find((p) => p.id === dexId) || DATA.dex[0];
-  const simStats = sim?.data.stats[String(dex.id)] || null;
-
-  const chartRow = DATA.types.map((def) => {
-    const v = DATA.chart[atkType] && DATA.chart[atkType][def] != null ? DATA.chart[atkType][def] : 1;
-    return v;
-  });
-
   const opponentLabel =
     mode === "duel"
       ? enemies.map((m) => nameOf(m.id)).join(", ") || "Custom opponent"
@@ -478,22 +492,55 @@ export default function App() {
   const bossChoices = topMode === "elite" ? DATA.elite.map((r) => ({ value: String(r.id), label: r.name })) : options;
   const showBoard = topMode === "elite" || BOSS_BOARD_MODES.has(topMode);
 
+  const selected = team[openMember ?? 0];
+  const selectedIndex = openMember ?? 0;
+  const learned = selected ? sim?.data.stats[String(selected.id)]?.learn || [] : [];
+  const selectedMoves = selected ? [...new Set(learned.filter((row) => row[0] <= selected.level).map((row) => row[1]))] : [];
+  const wins = result && typeof result.wins === "number" ? result.wins : 0;
+  const rate = result && typeof result.rate === "number" ? result.rate : 0;
+  const avgTurns = result && typeof result.avgTurns === "number" ? result.avgTurns : 0;
+  const avgWinTurns = result && typeof result.avgWinTurns === "number" ? result.avgWinTurns : 0;
+  const avgDamage = result && typeof result.avgDamage === "number" ? result.avgDamage : 0;
+  const avgFainted = result && typeof result.avgFainted === "number" ? result.avgFainted : 0;
+  const catchRate = result && typeof result.catchRate === "number" ? result.catchRate : 3 / 255;
+  const attempts = result && typeof result.attempts === "number" ? result.attempts : rate > 0 ? 1 / (rate * catchRate) : 0;
+  const seconds = Math.max(1, Math.round(avgTurns * 5.9));
+  const totalSeconds = Math.round(attempts * seconds);
+  const alive = result && Array.isArray(result.alive) ? (result.alive as number[]) : [];
+  const memberDamage = damage.map((value) => (nRuns && value > avgDamage * 3 ? value / nRuns : value));
+  const damageTotal = memberDamage.reduce((sum, value) => sum + value, 0) || 1;
+  const pickerRows = bossChoices.filter((row) => {
+    const id = Number(row.value);
+    const region = BOSS_META[String(id)]?.region || "";
+    const q = bossQuery.trim().toLowerCase();
+    if (bossRegion !== "all" && region !== bossRegion) return false;
+    if (!q) return true;
+    return row.label.toLowerCase().includes(q) || row.value.includes(q);
+  });
+  const pickerGroups = REGIONS.map((region) => ({
+    region,
+    rows: pickerRows.filter((row) => (BOSS_META[row.value]?.region || "") === region),
+  })).filter((group) => group.rows.length);
+  const otherRows = pickerRows.filter((row) => !REGIONS.includes(BOSS_META[row.value]?.region || ""));
+
+  function formatClock(total: number) {
+    const h = Math.floor(total / 3600);
+    const m = Math.floor((total % 3600) / 60);
+    const s = total % 60;
+    if (h) return `${h} h ${m} min`;
+    return `${m} min ${s} s`;
+  }
+
   return (
-    <div className="page">
-      <header className="hero">
-        <div>
-          <p className="eyebrow">Poke'Catch · live game 0.6.401</p>
-          <h1>Win Rate Simulator</h1>
-          <p className="lede">
-            Monte Carlo win rates for{" "}
-            <a href="https://pokecatch-online.app" target="_blank" rel="noreferrer">
-              Poke'Catch
-            </a>
-            , using the live game's battle engine data from version 0.6.401. Layout follows the guide's win-rate tool; the
-            numbers come from the current game.
-          </p>
-        </div>
-        <div className="hero-meta">
+    <div className="shell">
+      <header className="topbar">
+        <a className="brand" href={GUIDE + "/"}>
+          <span className="brand-mark">●</span>
+          PokeCatch Guide
+        </a>
+        <div className="topbar-actions">
+          <span className="search-pill">Search Guide</span>
+          <a href={GUIDE + "/"}>Home</a>
           <button
             type="button"
             className="theme-toggle"
@@ -501,773 +548,491 @@ export default function App() {
             aria-pressed={theme === "dark"}
             aria-label={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
           >
-            {theme === "dark" ? "Light mode" : "Dark mode"}
+            {theme === "dark" ? "☀" : "☾"}
           </button>
-          <span>Base data 0.6.342</span>
-          <span>Live updates 0.6.401</span>
         </div>
       </header>
-
-      {bootError ? <div className="callout warn">{bootError}</div> : null}
-
-      <section className="mode-board" aria-label="Battle modes">
-        <div className="mode-grid" role="tablist">
-          {MODES.map((m) => (
-            <button
-              key={m.value}
-              type="button"
-              role="tab"
-              aria-pressed={topMode === m.value}
-              className={topMode === m.value ? "on" : ""}
-              onClick={() => changeMode(m.value)}
-            >
-              <ModeIcon mode={m.value} />
-              {m.label}
-            </button>
-          ))}
-        </div>
-      </section>
-
-      {showBoard ? (
-        <section className="boss-banner">
-          <div className="boss-copy">
-            <p className="boss-kicker">
-              {modeLabel} · {stageLabel}
-            </p>
-            <div className="boss-title">
-              <h2>{forme ? nameOf(Number(forme)) : opponentLabel}</h2>
-              <span className="version-badge">v0.6.401</span>
-            </div>
-            <div className="boss-chips">
-              <span>Lv.100</span>
-              {bossTypes.map((type) => (
-                <span key={type} className="type" style={{ background: TYPE_COLORS[type] || "#64748b" }}>
-                  {type}
-                </span>
+      <div className="frame">
+        <aside className="sidebar">
+          {SIDEBAR.map((group) => (
+            <div key={group.title} className="side-group">
+              <p className={"side-title " + group.tone}>{group.title}</p>
+              {group.items.map(([label, href]) => (
+                <a key={label} className={label === "Win Rate Simulator" ? "side-link on" : "side-link"} href={href}>
+                  {label}
+                </a>
               ))}
             </div>
-            <div className="boss-pick">
-              <button type="button" className="choose-boss" onClick={() => setBossOpen((v) => !v)}>
-                Choose boss ▾
+          ))}
+        </aside>
+        <main className="tool">
+          <h1 className="tool-banner">
+            <span className="banner-icon">▥</span>
+            Win Rate Simulator
+            <span className="banner-ver">v1.9.0</span>
+            <span className="banner-city" aria-hidden="true" />
+          </h1>
+
+          {bootError ? <div className="callout warn">{bootError}</div> : null}
+
+          <div className="mode-grid" role="tablist" aria-label="Battle mode">
+            {MODES.map((m) => (
+              <button
+                key={m.value}
+                type="button"
+                role="tab"
+                aria-pressed={topMode === m.value}
+                className={topMode === m.value ? "on" : ""}
+                onClick={() => changeMode(m.value)}
+              >
+                <ModeIcon mode={m.value} />
+                {m.label}
               </button>
-              {bossOpen ? (
-                <select
-                  aria-label="Choose boss"
-                  value={bossChoices.some((o) => o.value === target) ? target : bossChoices[0]?.value || target}
-                  onChange={(e) => chooseBoss(e.target.value)}
-                >
-                  {bossChoices.map((o) => (
-                    <option key={o.value} value={o.value}>
-                      {o.label}
-                    </option>
+            ))}
+          </div>
+
+          {showBoard ? (
+            <section className="boss-banner">
+              <div className="boss-copy">
+                <p className="boss-kicker">{modeLabel} · {stageLabel}</p>
+                <div className="boss-title">
+                  <h2>{forme ? nameOf(Number(forme)) : opponentLabel}</h2>
+                  <span className="version-badge">v1.6.0</span>
+                </div>
+                <div className="boss-chips">
+                  <span className="lv">Lv.100</span>
+                  {bossTypes.map((type) => (
+                    <span key={type} className="type-chip">{type[0].toUpperCase() + type.slice(1)}</span>
                   ))}
-                </select>
-              ) : null}
-            </div>
-            {Number(target) === 386 || forme ? (
-              <div className="form-row">
-                {DEOXYS_FORMS.map((form) => (
-                  <button
-                    key={form.value}
-                    type="button"
-                    className={((forme || "386") === form.value ? "on" : "")}
-                    onClick={() => {
-                      setForme(form.value === "386" ? "" : form.value);
-                      setResult(null);
-                    }}
-                  >
-                    {form.label}
-                  </button>
-                ))}
+                </div>
+                <button type="button" className="choose-boss" onClick={() => setBossOpen((v) => !v)}>
+                  {bossOpen ? "Close list ▴" : "Choose boss ▾"}
+                </button>
+                {Number(target) === 386 || forme ? (
+                  <div className="form-row">
+                    {DEOXYS_FORMS.map((form) => (
+                      <button
+                        key={form.value}
+                        type="button"
+                        className={(forme || "386") === form.value ? "on" : ""}
+                        onClick={() => {
+                          setForme(form.value === "386" ? "" : form.value);
+                          setResult(null);
+                        }}
+                      >
+                        {form.label}
+                      </button>
+                    ))}
+                  </div>
+                ) : null}
               </div>
-            ) : null}
-          </div>
-          <div className="vs-scene">
-            <div className="vs-pad">
-              {lead ? <Sprite id={lead.id} shiny={lead.shiny} alt={nameOf(lead.id)} /> : <span className="sprite fallback">?</span>}
-            </div>
-            <b>VS</b>
-            <div className="vs-pad">
-              {Number.isFinite(foeId) ? <Sprite id={foeId} shiny={mode === "chroma" || stage === "shiny"} alt={opponentLabel} /> : null}
-            </div>
-          </div>
+              <div className="vs-scene">
+                <svg className="vs-art" viewBox="0 0 640 180" aria-hidden="true">
+                  <defs>
+                    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0" stopColor="#7a68b4" />
+                      <stop offset="1" stopColor="#3d4d86" />
+                    </linearGradient>
+                  </defs>
+                  <rect width="640" height="180" fill="url(#sky)" />
+                  <circle cx="520" cy="36" r="16" fill="#f3e6a8" />
+                  <g fill="#2a335c" opacity="0.9">
+                    <rect x="20" y="108" width="28" height="50" />
+                    <rect x="54" y="88" width="36" height="70" />
+                    <rect x="98" y="118" width="22" height="40" />
+                    <rect x="500" y="96" width="30" height="62" />
+                    <rect x="538" y="78" width="42" height="80" />
+                    <rect x="588" y="112" width="28" height="46" />
+                  </g>
+                  <ellipse cx="210" cy="148" rx="70" ry="12" fill="#d7e6ff" opacity="0.35" />
+                  <ellipse cx="470" cy="148" rx="70" ry="12" fill="#d7e6ff" opacity="0.35" />
+                </svg>
+                <div className="vs-fighter">
+                  {lead ? <Sprite id={lead.id} shiny={lead.shiny} alt={nameOf(lead.id)} /> : <span className="sprite fallback">?</span>}
+                  <i />
+                </div>
+                <b>VS</b>
+                <div className="vs-fighter">
+                  {Number.isFinite(foeId) ? <Sprite id={foeId} shiny={mode === "chroma"} alt={opponentLabel} /> : null}
+                  <i />
+                </div>
+              </div>
+            </section>
+          ) : (
+            <section className="mode-extra">
+              <h2>{modeLabel}</h2>
+              <div className="grid cols-3">
+                {mode !== "duel" ? (
+                  <Field label="Opponent">
+                    <select value={options.some((o) => o.value === target) ? target : options[0]?.value || target} onChange={(e) => setTarget(e.target.value)}>
+                      {(options.length ? options : [{ value: target, label: target }]).map((o) => (
+                        <option key={o.value} value={o.value}>{o.label}</option>
+                      ))}
+                    </select>
+                  </Field>
+                ) : <p>Custom battle uses the opponent team below.</p>}
+                {mode === "league" ? (
+                  <Field label="League tier">
+                    <select value={leagueTier} onChange={(e) => setLeagueTier(e.target.value)}>
+                      <option value="0">Normal league</option>
+                      <option value="1">Elite league</option>
+                    </select>
+                  </Field>
+                ) : null}
+                {mode === "tower" || mode === "candy" || mode === "underground" ? (
+                  <Field label="Start floor"><input type="number" value={fromFloor} onChange={(e) => setFromFloor(e.target.value)} /></Field>
+                ) : null}
+                {mode === "bloc" ? (
+                  <Field label="Taste">
+                    <select value={flavor} onChange={(e) => setFlavor(e.target.value)}>
+                      <option value="all">Weekend · All</option>
+                      {TASTES.filter((t) => t.value).map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
+                    </select>
+                  </Field>
+                ) : null}
+                {mode === "tower" || mode === "candy" ? (
+                  <Field label="Date (UTC)"><input value={date} onChange={(e) => setDate(e.target.value)} /></Field>
+                ) : null}
+                {mode === "worldboss" ? (
+                  <Field label="Damage goal"><input type="number" value={damageGoal} onChange={(e) => setDamageGoal(e.target.value)} /></Field>
+                ) : null}
+                {mode === "worldboss" ? (
+                  <Field label="Boost">
+                    <select value={boost} onChange={(e) => setBoost(e.target.value)}>
+                      <option value="1">No boost</option>
+                      <option value="1.5">1.5×</option>
+                      <option value="2">2×</option>
+                    </select>
+                  </Field>
+                ) : null}
+                {mode === "worldboss" ? (
+                  <Field label="Shield type">
+                    <select value={shieldType} onChange={(e) => setShieldType(e.target.value)}>
+                      <option value="">None</option>
+                      {DATA.types.map((t) => <option key={t} value={t}>{t}</option>)}
+                    </select>
+                  </Field>
+                ) : null}
+                {mode === "roam" ? (
+                  <label className="shiny-check">
+                    <input type="checkbox" checked={masterBall} onChange={(e) => setMasterBall(e.target.checked)} />
+                    Master Ball available
+                  </label>
+                ) : null}
+              </div>
+            </section>
+          )}
+
+          {bossOpen && showBoard ? (
+            <section className="boss-picker">
+              <div className="picker-tools">
+                <select value={bossRegion} onChange={(e) => setBossRegion(e.target.value)} aria-label="Region">
+                  <option value="all">All regions</option>
+                  {REGIONS.map((region) => <option key={region} value={region}>{region[0].toUpperCase() + region.slice(1)}</option>)}
+                </select>
+                <input value={bossQuery} onChange={(e) => setBossQuery(e.target.value)} placeholder="Name or number" />
+              </div>
+              {[...pickerGroups, ...(otherRows.length ? [{ region: "other", rows: otherRows }] : [])].map((group) => (
+                <div key={group.region} className="picker-group">
+                  <h3>{group.region[0].toUpperCase() + group.region.slice(1)}</h3>
+                  <div className="picker-grid">
+                    {group.rows.map((row) => (
+                      <button
+                        key={row.value}
+                        type="button"
+                        className={row.value === target ? "on" : ""}
+                        onClick={() => chooseBoss(row.value)}
+                      >
+                        <Sprite id={Number(row.value)} alt={row.label} />
+                        <span>{row.label}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              ))}
+            </section>
+          ) : null}
+
           {topMode === "elite" ? (
             <div className="stage-row" role="tablist" aria-label="Stage">
               {STAGES.map((s) => (
-                <button
-                  key={s.value}
-                  type="button"
-                  role="tab"
-                  aria-pressed={stage === s.value}
-                  className={stage === s.value ? "on" : ""}
-                  onClick={() => applyStage(s.value)}
-                >
+                <button key={s.value} type="button" role="tab" aria-pressed={stage === s.value} className={stage === s.value ? "on" : ""} onClick={() => applyStage(s.value)}>
                   {s.label}
                 </button>
               ))}
             </div>
           ) : null}
-          <p className="status-line">
-            <span>{meta.night ? "Fixed night" : "Fixed day"}</span>
-            <span>{weatherLabel}</span>
-          </p>
-        </section>
-      ) : (
-        <section className="card">
-          <div className="section-head">
-            <h2>{modeLabel}</h2>
-            <p>Set this mode’s encounter, then run the simulation.</p>
-          </div>
-          <div className="grid cols-3">
-            {mode !== "duel" ? (
-              <Field label="Opponent">
-                <select
-                  value={options.some((o) => o.value === target) ? target : options[0] ? options[0].value : target}
-                  onChange={(e) => setTarget(e.target.value)}
-                >
-                  {(options.length ? options : [{ value: target, label: target }]).map((o) => (
-                    <option key={o.value} value={o.value}>
-                      {o.label}
-                    </option>
-                  ))}
-                </select>
-              </Field>
-            ) : (
-              <p className="muted">Custom battle uses the opponent team below.</p>
-            )}
-            {mode === "league" ? (
-              <Field label="League tier">
-                <select value={leagueTier} onChange={(e) => setLeagueTier(e.target.value)}>
-                  <option value="0">Normal league</option>
-                  <option value="1">Elite league</option>
-                </select>
-              </Field>
-            ) : null}
-            {mode === "tower" || mode === "candy" || mode === "underground" ? (
-              <Field label="Start floor">
-                <input type="number" value={fromFloor} onChange={(e) => setFromFloor(e.target.value)} />
-              </Field>
-            ) : null}
-            {mode === "tower" || mode === "candy" ? (
-              <Field label="Date (UTC)">
-                <input value={date} onChange={(e) => setDate(e.target.value)} />
-              </Field>
-            ) : null}
-            {mode === "bloc" ? (
-              <Field label="Taste">
-                <select value={flavor} onChange={(e) => setFlavor(e.target.value)}>
-                  <option value="all">Weekend · All</option>
-                  {TASTES.filter((t) => t.value).map((t) => (
-                    <option key={t.value} value={t.value}>
-                      {t.label}
-                    </option>
-                  ))}
-                </select>
-              </Field>
-            ) : null}
-            {mode === "worldboss" ? (
-              <Field label="Damage goal">
-                <input type="number" value={damageGoal} onChange={(e) => setDamageGoal(e.target.value)} />
-              </Field>
-            ) : null}
-            {mode === "worldboss" ? (
-              <Field label="Boost">
-                <select value={boost} onChange={(e) => setBoost(e.target.value)}>
-                  <option value="1">No boost</option>
-                  <option value="1.5">1.5×</option>
-                  <option value="2">2×</option>
-                </select>
-              </Field>
-            ) : null}
-            {mode === "worldboss" ? (
-              <Field label="Shield type">
-                <select value={shieldType} onChange={(e) => setShieldType(e.target.value)}>
-                  <option value="">None</option>
-                  {DATA.types.map((t) => (
-                    <option key={t} value={t}>
-                      {t}
-                    </option>
-                  ))}
-                </select>
-              </Field>
-            ) : null}
-          </div>
-          {mode === "roam" ? (
-            <label className="switch">
-              <input type="checkbox" checked={masterBall} onChange={(e) => setMasterBall(e.target.checked)} />
-              Master Ball available
-            </label>
-          ) : null}
-        </section>
-      )}
-
-      <section className="party-panel">
-        <div className="party-head">
-          <h2>
-            Party {Math.min(team.length, limit)} / {limit}
-          </h2>
-          <div className="party-actions">
-            <button type="button" className="btn" onClick={() => setTeam(EXAMPLE)}>
-              Load example
-            </button>
-            <button type="button" className="btn ghost" onClick={() => setTeam([])}>
-              Clear party
-            </button>
-          </div>
-        </div>
-        <div className="party-grid">
-          {Array.from({ length: Math.max(limit, team.length) }, (_, index) => {
-            const m = team[index];
-            if (!m) {
-              return (
-                <div key={"empty-" + index} className="party-card empty">
-                  <span className="party-slot">{index + 1}</span>
-                  <span>Empty</span>
-                </div>
-              );
-            }
-            return (
-              <button
-                key={index}
-                type="button"
-                className={"party-card" + (openMember === index ? " on" : "") + (index >= limit ? " reserve" : "")}
-                onClick={() => setOpenMember(openMember === index ? null : index)}
-              >
-                <span className="party-slot">{index + 1}</span>
-                <span className="rank-badge">{m.rank === 0 ? "R0" : "R" + m.rank}</span>
-                <Sprite id={m.id} shiny={m.shiny} alt={nameOf(m.id)} />
-                <strong>{nameOf(m.id)}</strong>
-                <span>Lv.{m.level}</span>
-                <span>{m.taste ? TASTES.find((t) => t.value === m.taste)?.label || m.taste : "No taste"}</span>
-              </button>
-            );
-          })}
-        </div>
-        <div className="grid cols-3">
-          <Field label="Find Pokémon">
-            <input value={pick} onChange={(e) => setPick(e.target.value)} placeholder="Name or Pokédex number" />
-          </Field>
-        </div>
-        {matches.length ? (
-          <div className="table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>Pokémon</th>
-                  <th>Types</th>
-                  <th></th>
-                </tr>
-              </thead>
-              <tbody>
-                {matches.map((p) => (
-                  <tr key={p.id}>
-                    <td>
-                      <span className="poke-cell">
-                        <Sprite id={p.id} alt={p.name} />
-                        {p.name}
-                      </span>
-                    </td>
-                    <td>
-                      <TypePills types={p.types} />
-                    </td>
-                    <td>
-                      <button type="button" className="btn small" onClick={() => setTeam([...team, blank(p.id)])}>
-                        Add
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        ) : null}
-        {openMember != null && team[openMember] ? (() => {
-          const index = openMember;
-          const m = team[index];
-          const learned = sim?.data.stats[String(m.id)]?.learn || [];
-          const moves = [...new Set(learned.filter((row) => row[0] <= m.level).map((row) => row[1]))];
-          return (
-            <article className="member">
-              <div className="member-body">
-                <div className="grid cols-4">
-                  <Field label="Level">
-                    <input type="number" value={String(m.level)} onChange={(e) => updateMember(index, { level: Number(e.target.value) })} />
-                  </Field>
-                  <Field label="Rank">
-                    <select value={String(m.rank)} onChange={(e) => updateMember(index, { rank: Number(e.target.value) })}>
-                      {["0", "1", "2", "3", "4", "5"].map((r) => (
-                        <option key={r} value={r}>
-                          {r === "0" ? "No rank" : "Rank " + r}
-                        </option>
-                      ))}
-                    </select>
-                  </Field>
-                  <Field label="Favorite flavor">
-                    <select
-                      value={m.taste}
-                      onChange={(e) => {
-                        const v = e.target.value;
-                        updateMember(index, { taste: v, penalty: v ? PENALTY[v] : "" });
-                      }}
-                    >
-                      {TASTES.map((t) => (
-                        <option key={t.value || "none"} value={t.value}>
-                          {t.label}
-                        </option>
-                      ))}
-                    </select>
-                  </Field>
-                  <Field label="Shiny Dex bonus">
-                    <select value={String(m.shinyBonus)} onChange={(e) => updateMember(index, { shinyBonus: Number(e.target.value) })}>
-                      {[0, 2, 4, 6, 8, 10, 12, 14, 16, 18, 20].map((n) => (
-                        <option key={n} value={String(n)}>
-                          +{n}%
-                        </option>
-                      ))}
-                    </select>
-                  </Field>
-                </div>
-                <label className="switch">
-                  <input type="checkbox" checked={m.shiny} onChange={(e) => updateMember(index, { shiny: e.target.checked })} />
-                  Shiny
+          {showBoard ? (
+            <p className="status-line">
+              <span>{meta.night ? "Fixed night" : "Fixed day"}</span>
+              <span>{weatherLabel}</span>
+              {mode === "roam" ? (
+                <label className="shiny-check">
+                  <input type="checkbox" checked={masterBall} onChange={(e) => setMasterBall(e.target.checked)} />
+                  Master Ball available
                 </label>
-                <p className="muted">Disabled moves: {m.ban.length ? m.ban.map(moveName).join(", ") : "none"}</p>
-                <div className="move-grid">
-                  {moves.slice(0, 16).map((mv) => (
-                    <label key={mv} className={"move" + (m.ban.includes(mv) ? " banned" : "")}>
-                      <input
-                        type="checkbox"
-                        checked={m.ban.includes(mv)}
-                        onChange={(e) =>
-                          updateMember(index, {
-                            ban: e.target.checked ? [...m.ban, mv] : m.ban.filter((x) => x !== mv),
-                          })
-                        }
-                      />
-                      {moveName(mv)}
-                    </label>
-                  ))}
-                </div>
-                <div className="row-actions">
-                  <button
-                    type="button"
-                    className="btn ghost"
-                    disabled={index === 0}
-                    onClick={() => {
-                      const next = [...team];
-                      const t = next[index - 1];
-                      next[index - 1] = next[index];
-                      next[index] = t;
-                      setTeam(next);
-                    }}
-                  >
-                    Move up
-                  </button>
-                  <button
-                    type="button"
-                    className="btn ghost"
-                    disabled={index === team.length - 1}
-                    onClick={() => {
-                      const next = [...team];
-                      const t = next[index + 1];
-                      next[index + 1] = next[index];
-                      next[index] = t;
-                      setTeam(next);
-                    }}
-                  >
-                    Move down
-                  </button>
-                  <button type="button" className="btn ghost" onClick={() => setTeam(team.filter((_, i) => i !== index))}>
-                    Remove
-                  </button>
-                </div>
-              </div>
-            </article>
-          );
-        })() : null}
-        <p className="muted">This mode uses up to {limit} Pokémon. Extra members stay listed but are not sent into the battle.</p>
-      </section>
-
-      <section className="card run-bar">
-        <Field label="Samples">
-          <select value={runs} onChange={(e) => setRuns(e.target.value)}>
-            <option value="100">100</option>
-            <option value="1000">1,000</option>
-            <option value="10000">10,000</option>
-          </select>
-        </Field>
-        <Field label="Random seed">
-          <input type="number" value={seed} onChange={(e) => setSeed(e.target.value)} />
-        </Field>
-        {mode === "roam" ? (
-          <label className="switch">
-            <input type="checkbox" checked={masterBall} onChange={(e) => setMasterBall(e.target.checked)} />
-            Master Ball available
-          </label>
-        ) : null}
-      </section>
-
-      {mode === "duel" ? (
-        <section className="card">
-          <div className="section-head">
-            <h2>Opponent team</h2>
-            <p>Custom battle, up to 6 opponents.</p>
-          </div>
-          <Field label="Find opponent">
-            <input value={enemyPick} onChange={(e) => setEnemyPick(e.target.value)} placeholder="Name or Pokédex number" />
-          </Field>
-          {enemyMatches.length ? (
-            <div className="table-wrap">
-              <table>
-                <thead>
-                  <tr>
-                    <th>Pokémon</th>
-                    <th></th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {enemyMatches.map((p) => (
-                    <tr key={p.id}>
-                      <td>{p.name}</td>
-                      <td>
-                        <button
-                          type="button"
-                          className="btn small"
-                          onClick={() => setEnemies([...enemies, blank(p.id)].slice(0, 6))}
-                        >
-                          Add opponent
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+              ) : null}
+            </p>
           ) : null}
-          {enemies.map((m, index) => (
-            <div key={index} className="grid cols-4 enemy-row">
-              <strong>{nameOf(m.id)}</strong>
-              <Field label="Level">
-                <input
-                  type="number"
-                  value={String(m.level)}
-                  onChange={(e) => updateMember(index, { level: Number(e.target.value) }, true)}
-                />
-              </Field>
-              <Field label="Rank">
-                <select
-                  value={String(m.rank)}
-                  onChange={(e) => updateMember(index, { rank: Number(e.target.value) }, true)}
-                >
-                  {["0", "1", "2", "3", "4", "5"].map((r) => (
-                    <option key={r} value={r}>
-                      Rank {r}
-                    </option>
-                  ))}
-                </select>
-              </Field>
-              <button type="button" className="btn ghost" onClick={() => setEnemies(enemies.filter((_, i) => i !== index))}>
-                Remove
-              </button>
-            </div>
-          ))}
-        </section>
-      ) : null}
 
-      <section className="card results">
-        <div className="section-head">
-          <h2>Results</h2>
-        </div>
-        <button type="button" className="btn primary" onClick={simulate} disabled={busy || !sim}>
-          {busy ? "Simulating…" : sim ? "Simulate" : "Loading engine…"}
-        </button>
-        {error ? (
-          <div className="callout warn">
-            <strong>Could not simulate</strong>
-            <p>{error}</p>
-          </div>
-        ) : null}
-        {result ? (
-          <>
-            <div className="stat-hero">
-              <div>
-                <span>{rateLabel}</span>
-                <strong>{pct(typeof result.rate === "number" ? result.rate : null)}</strong>
-                <em>{nRuns ? nRuns + " runs" : ""}</em>
-              </div>
-              <div>
-                <span>95% interval</span>
-                <strong>{interval ? pct(interval[0]) + " – " + pct(interval[1]) : "—"}</strong>
+          <section className="party-panel">
+            <div className="party-head">
+              <h2><i />Party <span>{Math.min(team.length, limit)} / {limit}</span></h2>
+              <div className="party-actions">
+                <button type="button" onClick={() => setTeam(EXAMPLE)}>Load example</button>
+                <button type="button" onClick={() => setTeam([])}>Clear party</button>
               </div>
             </div>
-            <dl className="stats">
-              <div>
-                <dt>Average turns</dt>
-                <dd>{num(typeof result.avgTurns === "number" ? result.avgTurns : null)}</dd>
-              </div>
-              <div>
-                <dt>Average turns in wins</dt>
-                <dd>{num(typeof result.avgWinTurns === "number" ? result.avgWinTurns : null)}</dd>
-              </div>
-              <div>
-                <dt>Average damage</dt>
-                <dd>{num(typeof result.avgDamage === "number" ? result.avgDamage : null, 0)}</dd>
-              </div>
-              <div>
-                <dt>Damage range</dt>
-                <dd>
-                  {num(typeof result.min === "number" ? result.min : null, 0)} –{" "}
-                  {num(typeof result.max === "number" ? result.max : null, 0)}
-                </dd>
-              </div>
-              <div>
-                <dt>Wins / losses</dt>
-                <dd>
-                  {String(result.wins ?? "—")} / {String(nRuns - Number(result.wins ?? 0))}
-                </dd>
-              </div>
-            </dl>
-            {depth ? (
-              <p>
-                Floor estimate: mean {num(depth.mean)}, median {num(depth.median)}, typical range {num(depth.low, 0)}–
-                {num(depth.high, 0)}.
-              </p>
-            ) : null}
-            {damage.length ? (
-              <div className="table-wrap">
-                <table>
-                  <thead>
-                    <tr>
-                      <th>Member</th>
-                      <th className="end">Average damage</th>
-                      <th className="end">Share of runs still standing</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {damage.map((d, i) => (
-                      <tr key={i}>
-                        <td>{nameOf(team[i] ? team[i].id : null)}</td>
-                        <td className="end">{num(nRuns ? d / nRuns : d, 0)}</td>
-                        <td className="end">
-                          {Array.isArray(result.alive) && nRuns ? pct((result.alive as number[])[i] / nRuns) : "—"}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            ) : null}
-          </>
-        ) : (
-          <p className="muted">Run a simulation to see the win rate, turns, and damage.</p>
-        )}
-      </section>
+            <div className="party-grid">
+              {Array.from({ length: Math.max(limit, team.length) }, (_, index) => {
+                const m = team[index];
+                if (!m) return <div key={"empty-" + index} className="party-card empty"><span>{index + 1}</span><em>Empty</em></div>;
+                const glow = TYPE_COLORS[DATA.dex.find((p) => p.id === m.id)?.types[0] || ""] || "#94a3b8";
+                return (
+                  <button
+                    key={index}
+                    type="button"
+                    className={"party-card" + (selectedIndex === index ? " on" : "")}
+                    style={{ ["--glow" as string]: glow }}
+                    onClick={() => setOpenMember(index)}
+                  >
+                    <span className="party-slot">{index + 1}</span>
+                    <span className="rank-badge">{m.rank === 0 ? "R0" : "R" + m.rank}</span>
+                    <Sprite id={m.id} shiny={m.shiny} alt={nameOf(m.id)} />
+                    <strong>{nameOf(m.id)}</strong>
+                    <span>Lv.{m.level}</span>
+                    <span>{m.taste ? TASTES.find((t) => t.value === m.taste)?.label.split(" ")[0] : "No taste"}</span>
+                  </button>
+                );
+              })}
+            </div>
 
-      {log.length ? (
-        <section className="card">
-          <div className="section-head">
-            <h2>Sample battle</h2>
-            <p>{sampleWin == null ? undefined : sampleWin ? "This sample run was a win." : "This sample run was a loss."}</p>
-          </div>
-          <div className="table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>Side</th>
-                  <th>Attacker</th>
-                  <th>Move</th>
-                  <th>Target</th>
-                  <th>Damage</th>
-                  <th>Target HP after</th>
-                </tr>
-              </thead>
-              <tbody>
-                {log.map((row, i) => (
-                  <tr key={i} className={row.foe ? "foe" : ""}>
-                    <td>{row.foe ? "Opponent" : "Team"}</td>
-                    <td>{nameOf(row.from)}</td>
-                    <td>{moveName(row.move)}</td>
-                    <td>{nameOf(row.to)}</td>
-                    <td>{num(row.dmg, 0)}</td>
-                    <td>{row.hp == null ? "—" : num(Math.max(0, row.hp), 0)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </section>
-      ) : null}
-
-      <section className="card">
-        <div className="section-head">
-          <h2>Pokédex</h2>
-          <p>Search the 910 species and forms in the live game.</p>
-        </div>
-        <Field label="Search by name or number">
-          <input value={dexQuery} onChange={(e) => setDexQuery(e.target.value)} placeholder="Lugia or 249" />
-        </Field>
-        <div className="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>No.</th>
-                <th>Pokémon</th>
-                <th>Types</th>
-                <th>BST</th>
-                <th></th>
-              </tr>
-            </thead>
-            <tbody>
-              {dexMatches.map((p: DexEntry) => (
-                <tr key={p.id}>
-                  <td>{p.id}</td>
-                  <td>
-                    <span className="poke-cell">
+            {selected ? (
+              <div className="member-edit">
+                <div className="member-line">
+                  <strong>{nameOf(selected.id)}</strong>
+                  <button type="button" className="linkish" onClick={() => { setSwapMode(true); setPick(" "); }}>Swap ⇄</button>
+                  <label>Lv. <input type="number" value={String(selected.level)} onChange={(e) => updateMember(selectedIndex, { level: Number(e.target.value) })} /></label>
+                  <select value={String(selected.rank)} onChange={(e) => updateMember(selectedIndex, { rank: Number(e.target.value) })}>
+                    {["0", "1", "2", "3", "4", "5"].map((r) => <option key={r} value={r}>R{r}</option>)}
+                  </select>
+                  <label className="shiny-check">
+                    <input type="checkbox" checked={selected.shiny} onChange={(e) => updateMember(selectedIndex, { shiny: e.target.checked })} />
+                    Shiny
+                  </label>
+                  {selected.shiny ? (
+                    <select value={String(selected.shinyBonus)} onChange={(e) => updateMember(selectedIndex, { shinyBonus: Number(e.target.value) })} aria-label="Shiny Dex bonus">
+                      {[0, 2, 4, 6, 8, 10, 12, 14, 16, 18, 20].map((n) => <option key={n} value={String(n)}>+{n}%</option>)}
+                    </select>
+                  ) : null}
+                  <select
+                    className="taste-first"
+                    value={selected.taste}
+                    onChange={(e) => {
+                      const v = e.target.value;
+                      updateMember(selectedIndex, { taste: v, penalty: v ? PENALTY[v] : "" });
+                    }}
+                  >
+                    {TASTES.map((t) => <option key={t.value || "none"} value={t.value}>{t.value ? t.label.replace(" (", " · ").replace(")", " ↑") : "No taste"}</option>)}
+                  </select>
+                  <button type="button" disabled={selectedIndex === 0} onClick={() => {
+                    const next = [...team];
+                    [next[selectedIndex - 1], next[selectedIndex]] = [next[selectedIndex], next[selectedIndex - 1]];
+                    setTeam(next);
+                    setOpenMember(selectedIndex - 1);
+                  }}>↑</button>
+                  <button type="button" disabled={selectedIndex === team.length - 1} onClick={() => {
+                    const next = [...team];
+                    [next[selectedIndex + 1], next[selectedIndex]] = [next[selectedIndex], next[selectedIndex + 1]];
+                    setTeam(next);
+                    setOpenMember(selectedIndex + 1);
+                  }}>↓</button>
+                  <button type="button" onClick={() => setTeam(team.filter((_, i) => i !== selectedIndex))}>×</button>
+                </div>
+                {pick || team.length < limit ? (
+                  <div className="swap-box">
+                    <input value={pick.trim()} onChange={(e) => setPick(e.target.value)} placeholder="Name or Pokédex number" />
+                    <div className="swap-list">
+                      {matches.map((p) => (
+                        <button key={p.id} type="button" onClick={() => {
+                          if (swapMode && selected) {
+                            const next = [...team];
+                            next[selectedIndex] = { ...selected, id: p.id, ban: [] };
+                            setTeam(next);
+                          } else if (team.length < limit) {
+                            setTeam([...team, guideMember(p.id)]);
+                          }
+                          setPick("");
+                          setSwapMode(false);
+                        }}>
+                          <Sprite id={p.id} alt={p.name} />
+                          {p.name}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                ) : null}
+                <button type="button" className="disclose" onClick={() => setMovesOpen((v) => !v)}>
+                  {movesOpen ? "▾" : "▸"} Move settings
+                </button>
+                {movesOpen ? (
+                  <div className="move-panel">
+                    <p>Select moves to disable. Keep at least one damaging move.</p>
+                    <div className="move-grid">
+                      {selectedMoves.map((mv) => (
+                        <button
+                          key={mv}
+                          type="button"
+                          className={selected.ban.includes(mv) ? "banned" : ""}
+                          onClick={() => updateMember(selectedIndex, { ban: selected.ban.includes(mv) ? selected.ban.filter((x) => x !== mv) : [...selected.ban, mv] })}
+                        >
+                          {moveName(mv)}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                ) : null}
+              </div>
+            ) : (
+              <div className="swap-box">
+                <input value={pick} onChange={(e) => setPick(e.target.value)} placeholder="Name or Pokédex number" />
+                <div className="swap-list">
+                  {matches.map((p) => (
+                    <button key={p.id} type="button" onClick={() => setTeam([...team, guideMember(p.id)])}>
                       <Sprite id={p.id} alt={p.name} />
                       {p.name}
-                    </span>
-                  </td>
-                  <td>
-                    <TypePills types={p.types} />
-                  </td>
-                  <td>{p.bst}</td>
-                  <td>
-                    <button type="button" className="btn small" onClick={() => setDexId(p.id)}>
-                      Open
                     </button>
-                  </td>
-                </tr>
+                  ))}
+                </div>
+              </div>
+            )}
+          </section>
+
+          {mode === "duel" ? (
+            <section className="mode-extra">
+              <h2>Opponent team</h2>
+              <input value={enemyPick} onChange={(e) => setEnemyPick(e.target.value)} placeholder="Name or Pokédex number" />
+              {enemyMatches.map((p) => (
+                <button key={p.id} type="button" onClick={() => setEnemies([...enemies, blank(p.id)])}>{p.name}</button>
               ))}
-            </tbody>
-          </table>
-        </div>
-        <p>
-          {dex.name} · {dex.types.join(" / ")}
-          {dex.legendary ? " · Legendary" : ""}
-          {dex.mythical ? " · Mythical" : ""}
-        </p>
-        {simStats ? (
-          <div className="table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th className="end">HP</th>
-                  <th className="end">Attack</th>
-                  <th className="end">Defense</th>
-                  <th className="end">Sp. Atk</th>
-                  <th className="end">Sp. Def</th>
-                  <th className="end">Speed</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr>
-                  <td className="end">{simStats.base.hp}</td>
-                  <td className="end">{simStats.base.atk}</td>
-                  <td className="end">{simStats.base.def}</td>
-                  <td className="end">{simStats.base.spa}</td>
-                  <td className="end">{simStats.base.spd}</td>
-                  <td className="end">{simStats.base.spe}</td>
-                </tr>
-              </tbody>
-            </table>
+            </section>
+          ) : null}
+
+          <div className="sim-bar">
+            <label>Trials
+              <select value={runs} onChange={(e) => setRuns(e.target.value)}>
+                <option value="100">100</option>
+                <option value="1000">1,000</option>
+                <option value="10000">10,000</option>
+              </select>
+            </label>
+            <label>Random seed
+              <input type="number" value={seed} onChange={(e) => setSeed(e.target.value)} />
+            </label>
+            <button type="button" className="simulate" onClick={simulate} disabled={busy || !sim}>
+              {busy ? "Simulating…" : "▶ Simulate"}
+            </button>
           </div>
-        ) : null}
-        {simStats ? (
-          <div className="table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>Level</th>
-                  <th>Move</th>
-                  <th>Type</th>
-                  <th>Category</th>
-                  <th>Power</th>
-                </tr>
-              </thead>
-              <tbody>
-                {simStats.learn.slice(0, 40).map((row, i) => {
-                  const mv = sim?.data.moves[row[1]];
+          {error ? <div className="callout warn">{error}</div> : null}
+
+          <button type="button" className="disclose rules" onClick={() => setRulesOpen((v) => !v)}>
+            {rulesOpen ? "▾" : "▸"} Rules and limitations · v0.6.342
+          </button>
+          {rulesOpen ? (
+            <div className="rules-body">
+              <p>Base catch chance on a win is 3/255 (about 1.18%). Stalemates compare remaining HP as a share of team maximum HP, including fainted members.</p>
+              <p>This simulator uses live game 0.6.401 battle data. Taste bonuses, shiny Dex bonus, and disabled moves follow the same setup as the guide tool.</p>
+            </div>
+          ) : null}
+
+          {result ? (
+            <section className="results">
+              <div className="results-head">
+                <h2>{modeLabel} · {opponentLabel} · {stageLabel}</h2>
+                <span>{nRuns} trials</span>
+                <button type="button" onClick={() => setBaseline(rate)}>Set baseline</button>
+              </div>
+              <p className="result-chips">
+                <span>{meta.night ? "Night" : "Day"}</span>
+                <span>{weatherLabel}</span>
+                <span>Seed {seed}</span>
+                <span>Auto-switch on</span>
+                {baseline != null ? <span>Baseline {pct(baseline)}</span> : null}
+              </p>
+              <div className="result-main">
+                <div className="donut" style={{ ["--p" as string]: String(Math.round(rate * 1000) / 10) }}>
+                  <span>{rateLabel}</span>
+                  <strong>{pct(rate)}</strong>
+                </div>
+                <div><span>Wins / losses</span><strong>{wins} / {nRuns - wins}</strong></div>
+                <div><span>Avg. damage</span><strong>{num(avgDamage, 0)}</strong></div>
+                <div><span>Avg. rounds per attempt</span><strong>{num(avgTurns)}</strong></div>
+                <div><span>Avg. fainted</span><strong>{num(avgFainted, 2)}</strong></div>
+              </div>
+              <div className="result-catch">
+                <div><span>Base catch rate</span><strong>{(catchRate * 100).toFixed(4)}%</strong></div>
+                <div><span>Time per attempt (4×)</span><strong>{formatClock(seconds)}</strong></div>
+                <div><span>Expected attempts to catch</span><strong>{num(attempts)}</strong></div>
+                <div><span>Expected total battle time to catch</span><strong>{formatClock(totalSeconds)}</strong></div>
+              </div>
+              <button type="button" className="disclose" onClick={() => setSetupOpen((v) => !v)}>
+                {setupOpen ? "▾" : "▸"} Check battle setup
+              </button>
+              {setupOpen ? (
+                <div className="setup-check">
+                  <div className="setup-grid">
+                    {team.slice(0, limit).map((m, i) => <span key={i}>{nameOf(m.id)} Lv.{m.level} R{m.rank}</span>)}
+                  </div>
+                  <p>The base rate is the chance of catching after a win without bonuses. Attempts assume independent runs with no pity guarantee.</p>
+                  {interval ? <p>95% interval {pct(interval[0])} – {pct(interval[1])}.</p> : null}
+                  {depth ? <p>Floor estimate: mean {num(depth.mean)}, median {num(depth.median)}.</p> : null}
+                  {log.length ? (
+                    <div className="table-wrap">
+                      <table>
+                        <thead><tr><th>Side</th><th>Attacker</th><th>Move</th><th>Damage</th><th>HP after</th></tr></thead>
+                        <tbody>
+                          {log.slice(0, 12).map((row, i) => (
+                            <tr key={i}>
+                              <td>{row.foe ? "Opponent" : "Team"}</td>
+                              <td>{nameOf(row.from)}</td>
+                              <td>{row.move ? moveName(row.move) : "—"}</td>
+                              <td>{row.dmg}</td>
+                              <td>{row.hp ?? "—"}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  ) : null}
+                  <p>{sampleWin == null ? "" : sampleWin ? "The sample battle is a win." : "The sample battle is a loss."}</p>
+                </div>
+              ) : null}
+              <p className="result-foot">Avg. rounds per win {num(avgWinTurns, 2)}　Damage range {num(typeof result.min === "number" ? result.min : null, 0)}–{num(typeof result.max === "number" ? result.max : null, 0)}</p>
+              <div className="member-results">
+                {memberDamage.map((value, i) => {
+                  const m = team[i];
+                  if (!m) return null;
                   return (
-                    <tr key={i}>
-                      <td>{row[0]}</td>
-                      <td>{moveName(row[1])}</td>
-                      <td>{mv ? mv.type : "—"}</td>
-                      <td>{mv ? mv.cat : "—"}</td>
-                      <td>{mv ? String(Math.round(mv.power)) : "—"}</td>
-                    </tr>
+                    <article key={i}>
+                      <Sprite id={m.id} shiny={m.shiny} alt={nameOf(m.id)} />
+                      <div>
+                        <strong>{nameOf(m.id)}</strong>
+                        <span>Lv.{m.level} · {m.taste ? "Taste" : "No taste"}</span>
+                        <span>Avg. damage {num(value, 0)}</span>
+                      </div>
+                      <b>{m.rank === 0 ? "R0" : "R" + m.rank}</b>
+                      <p><span>Share {((value / damageTotal) * 100).toFixed(1)}%</span><span>Survival {nRuns ? ((alive[i] || 0) / nRuns * 100).toFixed(1) : "0.0"}%</span></p>
+                      <i style={{ width: `${Math.min(100, (value / damageTotal) * 100)}%` }} />
+                    </article>
                   );
                 })}
-              </tbody>
-            </table>
-          </div>
-        ) : null}
-      </section>
+              </div>
+            </section>
+          ) : null}
 
-      <section className="card">
-        <div className="section-head">
-          <h2>Type chart</h2>
-          <p>Live game type chart. Choose the attacking type.</p>
-        </div>
-        <Field label="Attacking type">
-          <select value={atkType} onChange={(e) => setAtkType(e.target.value)}>
-            {DATA.types.map((t) => (
-              <option key={t} value={t}>
-                {t}
-              </option>
-            ))}
-          </select>
-        </Field>
-        <div className="table-wrap chart">
-          <table>
-            <thead>
-              <tr>
-                {DATA.types.map((t) => (
-                  <th key={t}>
-                    <span className="type" style={{ background: TYPE_COLORS[t] || "#64748b" }}>
-                      {t}
-                    </span>
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              <tr>
-                {chartRow.map((v, i) => (
-                  <td key={DATA.types[i]} className={"mult m" + String(v).replace(".", "")}>
-                    {String(v)}
-                  </td>
-                ))}
-              </tr>
-            </tbody>
-          </table>
-        </div>
-      </section>
-
-      <section className="card notes">
-        <div className="section-head">
-          <h2>Mechanics and what changed</h2>
-        </div>
-        <p>
-          Confirmed from the live game 0.6.401: damage uses level factor 2×level/5+2, a 1.06 level-gap multiplier, then STAB
-          1.5, type effectiveness, weather or night, a 0.85–1.00 roll, and a 1/24 critical hit at 1.5×. Stats use rank ×1.15,
-          shiny and Shiny Dex bonuses, and tastes. Elite HP uses base 2.7 times each boss's live tier adjustment.
-        </p>
-        <p>
-          Updated versus the older guide tool (built on 0.6.342): Azumarill, Slaking, Medicham, and Diggersby base stats; 41
-          learnsets; Geomancy, Heat Crash, and Crush Grip; Poison Gas status chance; legendary, elite, shiny elite, roaming,
-          Mega, and Chapter Mega boss HP and power; shiny elite stat bonus 15%; Xerneas burst move; Arceus world-boss power
-          0.8 to 0.48 and shield type bonus 1.5; Norman's gym power 0.84 to 1.05; daily-raid HP and power for the four
-          species whose base stats changed; Battle Tower shiny floors 201, 211, and 221; Arceus plate bonus of 1% per rank-V
-          form, 20% for all forms.
-        </p>
-        <div className="callout info">
-          <strong>From the older guide only</strong>
-          <p>
-            Region-exploration routes are the guide's sampled routes, except Norman's gym power, which was updated from the
-            live game. Trainer-name lists used only for Tower labels were not rechecked against the live game.
-          </p>
-        </div>
-      </section>
+          <p className="tool-foot">Game v0.6.401 · Site v1.4.1 · Data updated 2026-12-28</p>
+        </main>
+      </div>
     </div>
   );
 }
