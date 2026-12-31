@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import rawData from "./data.json";
 import spriteMap from "./sprite-map.json";
 import { boot, bootSync } from "./engine";
+import { applyTheme, persistTheme, readStoredTheme, resolveTheme, systemTheme, type Theme } from "./theme";
 import type { BattleLogRow, DexEntry, Member, Named, PageData, SimApi } from "./types";
 
 const DATA = rawData as PageData;
@@ -138,6 +139,11 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
 }
 
 export default function App() {
+  const [theme, setTheme] = useState<Theme>(() => {
+    if (typeof document === "undefined") return "light";
+    const current = document.documentElement.getAttribute("data-theme");
+    return current === "dark" || current === "light" ? current : resolveTheme();
+  });
   const [sim, setSim] = useState<SimApi | null>(bootSync());
   const [bootError, setBootError] = useState("");
   const [mode, setMode] = useState("chroma");
@@ -173,6 +179,28 @@ export default function App() {
       .then(setSim)
       .catch((e) => setBootError(e instanceof Error ? e.message : "Simulator failed to start"));
   }, []);
+
+  useEffect(() => {
+    applyTheme(theme);
+  }, [theme]);
+
+  useEffect(() => {
+    const media = window.matchMedia("(prefers-color-scheme: dark)");
+    const onChange = () => {
+      if (readStoredTheme()) return;
+      const next = systemTheme();
+      setTheme(next);
+      applyTheme(next);
+    };
+    media.addEventListener("change", onChange);
+    return () => media.removeEventListener("change", onChange);
+  }, []);
+
+  function toggleTheme() {
+    const next = theme === "dark" ? "light" : "dark";
+    persistTheme(next);
+    setTheme(next);
+  }
 
   const options = useMemo(() => {
     const list = (rows: Named[]) => rows.map((r) => ({ value: String(r.id), label: r.name }));
@@ -350,6 +378,15 @@ export default function App() {
           </p>
         </div>
         <div className="hero-meta">
+          <button
+            type="button"
+            className="theme-toggle"
+            onClick={toggleTheme}
+            aria-pressed={theme === "dark"}
+            aria-label={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
+          >
+            {theme === "dark" ? "Light mode" : "Dark mode"}
+          </button>
           <span>Base data 0.6.342</span>
           <span>Live updates 0.6.401</span>
         </div>
