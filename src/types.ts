@@ -53,34 +53,9 @@ export type BattleLogRow = {
   hp: number | null;
 };
 
-export type DamageMove = {
-  key: string;
-  damage: boolean;
-  type?: string;
-  power?: number;
-  eff?: number;
-  stab?: boolean;
-  min?: number;
-  max?: number;
-  critMin?: number;
-  critMax?: number;
-  hpMin?: number;
-  hpMax?: number;
-  koBest?: number | null;
-  koWorst?: number | null;
-  ohko?: boolean;
-  ohkoAlways?: boolean;
-};
-
-export type DamageCalcResult = {
-  boss: { id: number; hp: number; power: number };
-  allies: { id: number; hp: number; moves: DamageMove[] }[];
-  bossHits: { id: number; hp: number; moves: DamageMove[] }[];
-};
-
 export type SimApi = {
   run: (req: Record<string, unknown>) => Record<string, unknown>;
-  damageCalc: (req: Record<string, unknown>) => DamageCalcResult;
+  setup: (req: Record<string, unknown>) => { foes: { id: number; max: number }[] };
   sample: (
     req: Record<string, unknown>,
     seed: number,
