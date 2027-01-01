@@ -553,6 +553,26 @@ h1, h2, h3, p { margin: 0; }
 .damage-card-stats { display: flex; gap: 28px; margin-top: 8px; }
 .damage-card-stats span { display: block; color: var(--muted); font-size: 12px; font-weight: 700; }
 .damage-card-stats strong { font-size: 22px; }
+.damage-members { display: grid; gap: 6px; margin-top: 10px; }
+.damage-member-row {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1.2fr) 72px 58px 64px;
+  gap: 8px;
+  align-items: center;
+  font-size: 13px;
+  font-weight: 700;
+}
+.damage-member-row .sprite { width: 32px; height: 32px; image-rendering: pixelated; }
+.damage-member-row span { color: var(--muted); text-align: right; }
+.damage-member-head { font-size: 11px; color: var(--muted); }
+.damage-member-head span:nth-child(2) { text-align: left; }
+.damage-member-row i {
+  grid-column: 2 / -1;
+  display: block;
+  height: 4px;
+  border-radius: 99px;
+  background: #2b6cb0;
+}
 
 .results { margin-top: 18px; }
 .results-head { display: flex; align-items: center; gap: 10px; border-bottom: 2px solid #2b6cb0; padding-bottom: 8px; }
@@ -764,6 +784,8 @@ th, td { text-align: left; padding: 4px 6px; border-bottom: 1px solid var(--line
     height: 36px;
     object-position: left center;
   }
+  .damage-member-row { grid-template-columns: 28px minmax(0, 1fr) 64px 52px 56px; gap: 6px; font-size: 12px; }
+  .damage-member-row .sprite { width: 28px; height: 28px; }
   .boss-banner { grid-template-columns: 1fr; }
   .vs-scene { min-height: 176px; }
   .vs-fighter { min-height: 112px; }
