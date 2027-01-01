@@ -167,11 +167,27 @@ function spriteId(id: number): number {
   return SPRITES[String(id)] || id;
 }
 
+const ASSET_BASE = import.meta.env.BASE_URL;
+
+function arenaScene(mode: string, foeId: number): string {
+  const night = bossMeta(foeId).night;
+  const primary = (DATA.dex.find((row) => row.id === foeId)?.types || [])[0] || "";
+  if (night || mode === "underground" || mode === "worldboss" || mode === "worldCatch") return "moon";
+  if (primary === "psychic" || primary === "ghost" || primary === "dark") return "moon";
+  if (primary === "ice") return "snow";
+  if (primary === "fire" || primary === "ground" || primary === "rock") return "desert";
+  if (primary === "water" || primary === "flying") return "sea";
+  if (primary === "normal" || primary === "fairy") return "flower";
+  return "forest";
+}
+
 function Sprite({ id, shiny, alt }: { id: number; shiny?: boolean; alt: string }) {
   const [step, setStep] = useState(0);
   useEffect(() => setStep(0), [id, shiny]);
+  const mapped = spriteId(id);
   const sources = [
-    `https://eeeeeeeedison.github.io/pokecatch-online-guide/sprites/pokemon/${spriteId(id)}.png`,
+    `https://eeeeeeeedison.github.io/pokecatch-online-guide/sprites/pokemon/${mapped}.png`,
+    ...(mapped !== id ? [`https://eeeeeeeedison.github.io/pokecatch-online-guide/sprites/pokemon/${id}.png`] : []),
     `https://pokecatch-online.app/assets/pokemon/${shiny ? "shiny/" : ""}${id}.png`,
     `https://pokecatch-online.app/assets/pokemon/${id}.png`,
   ];
@@ -662,6 +678,7 @@ export default function App() {
   const bossChoices = topMode === "elite" ? eliteBossChoices() : topMode === "mega" ? DATA.mega.map((r) => ({ value: String(r.id), label: r.name })) : options;
   const showBoard = !NO_BANNER_MODES.has(topMode);
   const showStages = STAGE_MODES.has(topMode);
+  const scene = arenaScene(mode, foeId);
 
   const selected = team[openMember ?? 0];
   const selectedIndex = openMember ?? 0;
@@ -729,7 +746,7 @@ export default function App() {
             <span className="banner-icon">▥</span>
             Win Rate Simulator
             <span className="banner-ver">v1.9.0</span>
-            <span className="banner-city" aria-hidden="true" />
+            <img className="banner-logo" src={`${ASSET_BASE}pokecatch-logo.png`} alt="Poke'Catch" />
           </h1>
 
           {bootError ? <div className="callout warn">{bootError}</div> : null}
@@ -793,36 +810,13 @@ export default function App() {
                 ) : null}
               </div>
               <div className="vs-scene">
-                <svg className="vs-art" viewBox="0 0 640 200" aria-hidden="true">
-                  <defs>
-                    <linearGradient id="arena-sky" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="0" stopColor="#8fd0f2" />
-                      <stop offset="0.55" stopColor="#c8ebc4" />
-                      <stop offset="1" stopColor="#7dbe62" />
-                    </linearGradient>
-                    <linearGradient id="arena-field" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="0" stopColor="#6aaa4e" />
-                      <stop offset="1" stopColor="#3f7d38" />
-                    </linearGradient>
-                  </defs>
-                  <rect width="640" height="200" fill="url(#arena-sky)" />
-                  <ellipse cx="120" cy="78" rx="90" ry="22" fill="#d7efc8" opacity="0.7" />
-                  <ellipse cx="500" cy="70" rx="110" ry="24" fill="#cfe9c0" opacity="0.65" />
-                  <path d="M0 92 C 80 70, 160 104, 250 86 C 340 68, 430 100, 520 82 C 580 72, 620 88, 640 84 L 640 200 L 0 200 Z" fill="url(#arena-field)" />
-                  <path d="M0 92 C 80 70, 160 104, 250 86 C 340 68, 430 100, 520 82 C 580 72, 620 88, 640 84" fill="none" stroke="#e7f6d8" strokeWidth="2" opacity="0.7" />
-                  <ellipse cx="168" cy="158" rx="78" ry="18" fill="#2f6a32" opacity="0.55" />
-                  <ellipse cx="168" cy="154" rx="70" ry="14" fill="#d9c27a" />
-                  <ellipse cx="168" cy="152" rx="58" ry="10" fill="#f0e2a8" />
-                  <ellipse cx="478" cy="132" rx="70" ry="16" fill="#2f6a32" opacity="0.5" />
-                  <ellipse cx="478" cy="128" rx="62" ry="12" fill="#d9c27a" />
-                  <ellipse cx="478" cy="126" rx="50" ry="8" fill="#f0e2a8" />
-                </svg>
+                <img className="vs-art" src={`${ASSET_BASE}home/${scene}.png`} alt="" />
                 <div className="vs-fighter lead">
                   {lead ? <Sprite id={lead.id} shiny={lead.shiny} alt={nameOf(lead.id)} /> : <span className="sprite fallback">?</span>}
                 </div>
                 <b>VS</b>
                 <div className="vs-fighter foe">
-                  {Number.isFinite(foeId) ? <Sprite id={foeId} shiny={mode === "chroma"} alt={opponentLabel} /> : null}
+                  {Number.isFinite(foeId) && foeId > 0 ? <Sprite id={foeId} shiny={mode === "chroma"} alt={nameOf(foeId) || opponentLabel} /> : null}
                 </div>
               </div>
             </section>
