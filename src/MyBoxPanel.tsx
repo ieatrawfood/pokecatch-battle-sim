@@ -31,6 +31,9 @@ export function MyBoxPanel({
   renderSprite,
   nameOf,
   pct,
+  panelOpen,
+  onPanelOpen,
+  onCount,
 }: {
   sim: SimApi | null;
   dex: DexEntry[];
@@ -47,8 +50,10 @@ export function MyBoxPanel({
   renderSprite: (id: number, shiny: boolean, alt: string) => ReactNode;
   nameOf: (id: number) => string;
   pct: (n: number) => string;
+  panelOpen: boolean;
+  onPanelOpen: (open: boolean) => void;
+  onCount: (count: number) => void;
 }) {
-  const [open, setOpen] = useState(false);
   const [platform, setPlatform] = useState<"desktop" | "android">("desktop");
   const [copied, setCopied] = useState(false);
   const [stored, setStored] = useState<StoredBox | null>(() => loadStoredBox());
@@ -67,7 +72,11 @@ export function MyBoxPanel({
 
   useEffect(() => {
     bookmarkRef.current?.setAttribute("href", BOOKMARKLET_URL);
-  }, [open, platform]);
+  }, [panelOpen, platform]);
+
+  useEffect(() => {
+    onCount(stored?.mons.length || 0);
+  }, [stored, onCount]);
 
   function copyBookmark() {
     navigator.clipboard?.writeText(BOOKMARKLET_URL).then(() => {
@@ -119,7 +128,7 @@ export function MyBoxPanel({
 
   async function runBuilder() {
     if (!stored?.mons.length) {
-      setOpen(true);
+      onPanelOpen(true);
       setBuilderError("Import your box first.");
       return;
     }
@@ -129,11 +138,9 @@ export function MyBoxPanel({
     }
     const req = buildRequest();
     if (typeof req === "string") {
-      setOpen(true);
       setBuilderError(req);
       return;
     }
-    setOpen(true);
     setBuilderError("");
     setResults([]);
     setBusy(true);
@@ -169,22 +176,65 @@ export function MyBoxPanel({
   });
 
   return (
-    <section className="my-box" aria-label="My Box and Team Builder">
+    <>
+    <section className="my-box" aria-label="Team Builder">
       <div className="my-box-head">
-        <button type="button" className="my-box-toggle" aria-expanded={open} onClick={() => setOpen((value) => !value)}>
-          <span>{open ? "▾" : "▸"} My Box & Team Builder</span>
+        <div className="my-box-toggle">
+          <span>Team Builder</span>
           {stored ? <span className="my-box-count">{stored.mons.length} Pokémon</span> : <span className="my-box-empty">Not imported</span>}
-        </button>
+        </div>
         {stored ? (
           <button type="button" className="my-box-primary" disabled={busy} onClick={() => { void runBuilder(); }}>
             {busy ? "Building…" : "Build best team"}
           </button>
         ) : (
-          <button type="button" className="my-box-secondary" onClick={() => setOpen(true)}>Import My Box</button>
+          <button type="button" className="my-box-link" onClick={() => onPanelOpen(true)}>Open My Box to import</button>
         )}
       </div>
-      {open ? (
+      {stored ? (
         <div className="my-box-body">
+            <div className="my-box-card">
+              <div className="my-box-card-head">
+                <div>
+                  <strong>Team Builder</strong>
+                  <span className="my-box-meta"> {modeLabel} · {bossName}{stageMode ? ` (${stageLabel})` : ""} · max {limit}</span>
+                </div>
+                {busy ? (
+                  <button type="button" className="my-box-secondary" onClick={() => { cancelRef.current = true; }}>Cancel</button>
+                ) : (
+                  <button type="button" className="my-box-primary" onClick={() => { void runBuilder(); }}>Find best teams</button>
+                )}
+              </div>
+              {progress ? <div className="my-box-meta">{progress.phase}: {progress.done}/{progress.total}{progress.bestRate > 0 ? ` · best ${pct(progress.bestRate)}` : ""}</div> : null}
+              {builderError ? <div className="my-box-error">{builderError}</div> : null}
+              {results.map((result, index) => (
+                <div key={result.uids.join("|")} className="my-box-result">
+                  <div className="my-box-result-main">
+                    <strong>#{index + 1} {result.medianFloor !== undefined ? `Fl.${Math.round(result.medianFloor)}` : mode === "worldboss" && result.avgDamage !== undefined ? `${Math.round(result.avgDamage)} dmg` : pct(result.winRate)}</strong>
+                    <div className="my-box-team">
+                      {result.team.map((member, memberIndex) => (
+                        <span key={memberIndex}>
+                          {renderSprite(member.id, member.shiny, nameOf(member.id))}
+                          {nameOf(member.id)}{member.shiny ? " ★" : ""} R{member.rank}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                  <button type="button" className="my-box-primary" onClick={() => onLoadTeam(result.team, result.raw)}>Load this team</button>
+                </div>
+              ))}
+            </div>
+        </div>
+      ) : builderError ? <div className="my-box-error" style={{ padding: "0 14px 10px" }}>{builderError}</div> : null}
+    </section>
+    {panelOpen ? (
+      <div className="box-drawer-scrim" onClick={() => onPanelOpen(false)}>
+        <aside className="box-drawer" role="dialog" aria-label="My Box" onClick={(event) => event.stopPropagation()}>
+          <div className="box-drawer-head">
+            <strong>My Box{stored ? ` (${stored.mons.length})` : ""}</strong>
+            <button type="button" className="my-box-secondary" onClick={() => onPanelOpen(false)}>Close</button>
+          </div>
+          <div className="my-box-body">
           <div className="my-box-card">
             <div className="my-box-card-head">
               <strong>1. Export from Poke&apos;Catch (read-only bookmark)</strong>
@@ -246,40 +296,6 @@ export function MyBoxPanel({
             <div className="my-box-card">
               <div className="my-box-card-head">
                 <div>
-                  <strong>3. Team Builder</strong>
-                  <span className="my-box-meta"> {modeLabel} · {bossName}{stageMode ? ` (${stageLabel})` : ""} · max {limit}</span>
-                </div>
-                {busy ? (
-                  <button type="button" className="my-box-secondary" onClick={() => { cancelRef.current = true; }}>Cancel</button>
-                ) : (
-                  <button type="button" className="my-box-primary" onClick={() => { void runBuilder(); }}>Find best teams</button>
-                )}
-              </div>
-              {progress ? <div className="my-box-meta">{progress.phase}: {progress.done}/{progress.total}{progress.bestRate > 0 ? ` · best ${pct(progress.bestRate)}` : ""}</div> : null}
-              {builderError ? <div className="my-box-error">{builderError}</div> : null}
-              {results.map((result, index) => (
-                <div key={result.uids.join("|")} className="my-box-result">
-                  <div className="my-box-result-main">
-                    <strong>#{index + 1} {result.medianFloor !== undefined ? `Fl.${Math.round(result.medianFloor)}` : mode === "worldboss" && result.avgDamage !== undefined ? `${Math.round(result.avgDamage)} dmg` : pct(result.winRate)}</strong>
-                    <div className="my-box-team">
-                      {result.team.map((member, memberIndex) => (
-                        <span key={memberIndex}>
-                          {renderSprite(member.id, member.shiny, nameOf(member.id))}
-                          {nameOf(member.id)}{member.shiny ? " ★" : ""} R{member.rank}
-                        </span>
-                      ))}
-                    </div>
-                  </div>
-                  <button type="button" className="my-box-primary" onClick={() => onLoadTeam(result.team, result.raw)}>Load this team</button>
-                </div>
-              ))}
-            </div>
-          ) : null}
-
-          {stored ? (
-            <div className="my-box-card">
-              <div className="my-box-card-head">
-                <div>
                   <strong>Owned ({stored.mons.length})</strong>
                   <span className="my-box-meta"> · {stored.mons.filter((mon) => mon.shiny).length} shiny · {stored.mons.filter((mon) => mon.rank >= 5).length} R5 · {stored.mons.filter((mon) => MEGA_IDS.has(mon.id)).length} Megas</span>
                 </div>
@@ -301,8 +317,10 @@ export function MyBoxPanel({
               </div>
             </div>
           ) : null}
-        </div>
-      ) : null}
-    </section>
+          </div>
+        </aside>
+      </div>
+    ) : null}
+    </>
   );
 }
