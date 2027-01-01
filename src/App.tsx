@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { MyBoxPanel } from "./MyBoxPanel";
 import rawData from "./data.json";
 import spriteMap from "./sprite-map.json";
@@ -10,6 +10,28 @@ import { applyTheme, persistTheme, readStoredTheme, resolveTheme, systemTheme, t
 import type { BattleLogRow, Member, Named, PageData, SimApi } from "./types";
 
 const DATA = rawData as PageData;
+const UNDER_BAYS_MAX = 4;
+const UNDER_STARTS = [1, 25, 50, 75, 100, 150];
+const UNDER_CAVES = [
+  { key: "flooded", name: "Flooded", types: ["water", "grass", "electric"] },
+  { key: "volcanic", name: "Volcanic", types: ["fire", "rock", "ground"] },
+  { key: "crystal", name: "Crystal", types: ["ice", "psychic", "steel"] },
+  { key: "dark", name: "Shadowy", types: ["ghost", "dark", "poison"] },
+  { key: "ancient", name: "Ancient", types: ["dragon", "fighting", "fairy"] },
+  { key: "galleries", name: "Tunnels", types: ["normal", "bug", "flying"] },
+  { key: "lush", name: "Overgrown", types: ["grass", "bug", "fairy"] },
+  { key: "industrial", name: "Industrial", types: ["electric", "steel", "poison"] },
+  { key: "frozen", name: "Frozen", types: ["ice", "water", "flying"] },
+  { key: "ossuary", name: "Boneyard", types: ["ghost", "ground", "rock"] },
+  { key: "hideout", name: "Hideout", types: ["fighting", "dark", "normal"] },
+  { key: "meteor", name: "Meteorite", types: ["dragon", "fire", "psychic"] },
+];
+const NO_BANNER_MODES = new Set(["chapter", "league", "tower", "candy", "underground"]);
+function caveLabel(key: string): string {
+  const cave = UNDER_CAVES.find((row) => row.key === key);
+  if (!cave) return key;
+  return cave.name + " · " + cave.types.map((type) => type[0].toUpperCase() + type.slice(1)).join(" / ");
+}
 const SPRITES = spriteMap as Record<string, number>;
 const BOSS_META = bossMetaRaw as Record<string, { weather: string; night: boolean; region?: string }>;
 const CHAPTER_LOCATIONS = chapterLocationsRaw as Record<string, string>;
@@ -254,6 +276,8 @@ export default function App() {
   });
   const [sim, setSim] = useState<SimApi | null>(bootSync());
   const [bootError, setBootError] = useState("");
+  const [boxPanelOpen, setBoxPanelOpen] = useState(false);
+  const [boxCount, setBoxCount] = useState(0);
   const [topMode, setTopMode] = useState("elite");
   const [stage, setStage] = useState("capture");
   const [mode, setMode] = useState("zone");
@@ -263,6 +287,13 @@ export default function App() {
   const [bossOpen, setBossOpen] = useState(false);
   const [leagueTier, setLeagueTier] = useState("1");
   const [fromFloor, setFromFloor] = useState("1");
+  const [bayCount, setBayCount] = useState(UNDER_BAYS_MAX);
+  const [bayCaves, setBayCaves] = useState<string[]>(() => Array(UNDER_BAYS_MAX).fill(""));
+  const [bayFloors, setBayFloors] = useState<string[]>(() => Array(UNDER_BAYS_MAX).fill("1"));
+  const [bayTeams, setBayTeams] = useState<Member[][]>(() => Array.from({ length: UNDER_BAYS_MAX }, () => []));
+  const [activeBay, setActiveBay] = useState(0);
+  const [bayResults, setBayResults] = useState<{ bay: number; cave: string; floor: number; result: Record<string, unknown> }[]>([]);
+  const surfaceTeam = useRef<Member[] | null>(null);
   const [date, setDate] = useState("2026-12-28");
   const [flavor, setFlavor] = useState("atk");
   const [damageGoal, setDamageGoal] = useState("100000");
@@ -290,6 +321,15 @@ export default function App() {
   const [sampleWin, setSampleWin] = useState<boolean | null>(null);
   const [busy, setBusy] = useState(false);
   const [openMember, setOpenMember] = useState<number | null>(0);
+
+  useEffect(() => {
+    if (mode !== "underground") return;
+    setBayTeams((prev) => {
+      const copy = prev.slice();
+      copy[activeBay] = team.slice(0, 3);
+      return copy;
+    });
+  }, [team, activeBay, mode]);
 
   useEffect(() => {
     boot()
@@ -383,6 +423,15 @@ export default function App() {
   }
 
   function changeMode(next: string) {
+    if (mode === "underground" && next !== "underground") {
+      setBayTeams((prev) => {
+        const copy = prev.slice();
+        copy[activeBay] = team.slice(0, 3);
+        return copy;
+      });
+      if (surfaceTeam.current) setTeam(surfaceTeam.current);
+      surfaceTeam.current = null;
+    }
     setTopMode(next);
     setMode(next);
     setForme("");
@@ -410,7 +459,19 @@ export default function App() {
     const first = next === "elite" ? DATA.elite[0] : next === "chroma" ? DATA.chroma.find((x) => x.id === 71501) || DATA.chroma[0] : next === "mega" ? DATA.mega[0] : next === "zone" ? DATA.zone.find((x) => x.id === 150) || DATA.zone[0] : null;
     if (next === "league") setTarget("kanto");
     else if (next === "tower" || next === "candy") setTarget("normal");
-    else if (next === "underground") setTarget("flooded");
+    else if (next === "underground") {
+      if (surfaceTeam.current == null) surfaceTeam.current = team;
+      const seeded = (bayTeams[0] || []).length ? bayTeams[0].slice(0, 3) : team.slice(0, 3);
+      setActiveBay(0);
+      setBayTeams((prev) => {
+        const copy = prev.slice();
+        if (!copy[0]?.length) copy[0] = seeded;
+        return copy;
+      });
+      setTeam(seeded);
+      setTarget(bayCaves[0] || "flooded");
+      setFromFloor(bayFloors[0] || "1");
+    }
     else if (next === "worldboss" || next === "worldCatch") setTarget("493");
     else if (next === "gym" || next === "chapter") setTarget("1");
     else if (next === "chapterRaid") setTarget(String(DATA.chapterRaid[0].id));
@@ -460,7 +521,7 @@ export default function App() {
     if (mode === "chapter") return { ...base, mode: "chapter", target: numeric };
     if (mode === "tower") return { ...base, mode: "tower", target: "normal", fromFloor: Number(fromFloor), date };
     if (mode === "candy") return { ...base, mode: "candy", target, fromFloor: Number(fromFloor), date };
-    if (mode === "underground") return { ...base, mode: "underground", target, fromFloor: Number(fromFloor) };
+    if (mode === "underground") return { ...base, mode: "underground", target: bayCaves[activeBay] || target, fromFloor: Number(bayFloors[activeBay] || fromFloor) };
     if (mode === "bloc") return { ...base, mode: "bloc", target: numeric, flavor };
     if (mode === "worldboss") {
       const goal = Number(damageGoal);
@@ -479,23 +540,68 @@ export default function App() {
     return "Unknown mode.";
   }
 
+  function selectBay(index: number) {
+    setBayTeams((prev) => {
+      const copy = prev.slice();
+      copy[activeBay] = team.slice(0, 3);
+      return copy;
+    });
+    setActiveBay(index);
+    setTeam((bayTeams[index] || []).slice(0, 3));
+    setTarget(bayCaves[index] || "flooded");
+    setFromFloor(bayFloors[index] || "1");
+    setOpenMember(0);
+    setResult(null);
+  }
+
   function simulate() {
     setBusy(true);
     setError("");
     window.setTimeout(() => {
       try {
-        const req = buildRequest();
-        if (typeof req === "string") {
-          setError(req);
-          setBusy(false);
-          return;
-        }
         const api = sim || bootSync();
         if (!api) {
           setError("Simulator is still loading.");
           setBusy(false);
           return;
         }
+        if (mode === "underground") {
+          const n = Number(runs);
+          const s = Number(seed);
+          if (![100, 1000, 10000].includes(n)) throw new Error("Samples must be 100, 1,000, or 10,000.");
+          if (!Number.isInteger(s) || s < 0 || s > 2147483647) throw new Error("Seed must be a whole number from 0 to 2147483647.");
+          const teams = bayTeams.slice();
+          teams[activeBay] = team.slice(0, 3);
+          const chosen = [];
+          for (let bay = 0; bay < bayCount; bay++) {
+            const cave = bayCaves[bay];
+            if (!cave) continue;
+            const party = teams[bay] || [];
+            if (party.length !== 3) throw new Error("Bay " + (bay + 1) + " needs a team of 3.");
+            chosen.push({ bay, cave, floor: Number(bayFloors[bay] || 1), party });
+          }
+          if (!chosen.length) throw new Error("Select a cave for at least one bay.");
+          const nextResults = chosen.map((row) => {
+            const req = { night: false, runs: n, seed: s, team: row.party, mode: "underground", target: row.cave, fromFloor: row.floor };
+            return { bay: row.bay, cave: row.cave, floor: row.floor, result: api.run(req) };
+          });
+          setBayResults(nextResults);
+          const focus = nextResults.find((row) => row.bay === activeBay) || nextResults[0];
+          setResult(focus.result);
+          const sampleReq = { night: false, runs: n, seed: s, team: teams[focus.bay] || team.slice(0, 3), mode: "underground", target: focus.cave, fromFloor: focus.floor };
+          const sample = api.sample(sampleReq, s, 0);
+          setLog(sample.log.slice(0, 80));
+          setSampleWin(Boolean(sample.res.win));
+          setBusy(false);
+          return;
+        }
+        const req = buildRequest();
+        if (typeof req === "string") {
+          setError(req);
+          setBusy(false);
+          return;
+        }
+        setBayResults([]);
         const out = api.run(req);
         setResult(out);
         const sampleSeed = Number(seed);
@@ -505,6 +611,7 @@ export default function App() {
       } catch (e) {
         setError(e instanceof Error ? e.message : "Simulation failed. Check the party and battle settings.");
         setResult(null);
+        setBayResults([]);
       }
       setBusy(false);
     }, 20);
@@ -547,11 +654,13 @@ export default function App() {
   const rateLabel = mode === "tower" || mode === "candy" || mode === "underground" || mode === "bloc" ? "Clear rate" : "Win rate";
   const modeLabel = MODES.find((m) => m.value === topMode)?.label || mode;
   const stageLabel = STAGE_MODES.has(topMode) ? STAGES.find((s) => s.value === stage)?.label || stage : opponentLabel;
-  const bossTypes = DATA.dex.find((p) => p.id === foeId)?.types || DATA.dex.find((p) => p.id === Number(target))?.types || [];
+  const bossTypes = mode === "underground"
+    ? UNDER_CAVES.find((cave) => cave.key === (bayCaves[activeBay] || target))?.types || []
+    : DATA.dex.find((p) => p.id === foeId)?.types || DATA.dex.find((p) => p.id === Number(target))?.types || [];
   const meta = bossMeta(Number(forme || target) || 150);
   const weatherLabel = WEATHER_LABEL[meta.weather] || meta.weather;
   const bossChoices = topMode === "elite" ? eliteBossChoices() : topMode === "mega" ? DATA.mega.map((r) => ({ value: String(r.id), label: r.name })) : options;
-  const showBoard = true;
+  const showBoard = !NO_BANNER_MODES.has(topMode);
   const showStages = STAGE_MODES.has(topMode);
 
   const selected = team[openMember ?? 0];
@@ -625,20 +734,25 @@ export default function App() {
 
           {bootError ? <div className="callout warn">{bootError}</div> : null}
 
-          <div className="mode-grid" role="tablist" aria-label="Battle mode">
-            {MODES.map((m) => (
-              <button
-                key={m.value}
-                type="button"
-                role="tab"
-                aria-pressed={topMode === m.value}
-                className={topMode === m.value ? "on" : ""}
-                onClick={() => changeMode(m.value)}
-              >
-                <ModeIcon mode={m.value} />
-                {m.label}
-              </button>
-            ))}
+          <div className="mode-toolbar">
+            <div className="mode-grid" role="tablist" aria-label="Battle mode">
+              {MODES.map((m) => (
+                <button
+                  key={m.value}
+                  type="button"
+                  role="tab"
+                  aria-pressed={topMode === m.value}
+                  className={topMode === m.value ? "on" : ""}
+                  onClick={() => changeMode(m.value)}
+                >
+                  <ModeIcon mode={m.value} />
+                  {m.label}
+                </button>
+              ))}
+            </div>
+            <button type="button" className="my-box-tab" onClick={() => setBoxPanelOpen(true)}>
+              My Box ({boxCount})
+            </button>
           </div>
 
           {showBoard ? (
@@ -713,7 +827,59 @@ export default function App() {
               </div>
             </section>
           ) : null}
-          {!STAGE_MODES.has(topMode) && topMode !== "elite" && topMode !== "mega" && topMode !== "chapterRaid" ? (
+          {mode === "underground" ? (
+            <section className="cave-panel" aria-label="Pick opening caves">
+              <div className="cave-head">
+                <h2><span>1</span> Pick opening caves</h2>
+                <label>Bays
+                  <select value={bayCount} onChange={(e) => {
+                    const next = Number(e.target.value);
+                    setBayCount(next);
+                    if (activeBay >= next) selectBay(next - 1);
+                    setResult(null);
+                  }}>
+                    {[1, 2, 3, 4].map((n) => <option key={n} value={n}>{n}</option>)}
+                  </select>
+                </label>
+                <strong>{bayCaves.slice(0, bayCount).filter(Boolean).length} / {bayCount}</strong>
+              </div>
+              <div className="cave-grid">
+                {Array.from({ length: bayCount }, (_, index) => (
+                  <div key={index} className={"cave-bay" + (activeBay === index ? " on" : "")}>
+                    <button type="button" className="cave-bay-label" onClick={() => selectBay(index)}>Bay {index + 1}</button>
+                    <select
+                      aria-label={"Bay " + (index + 1) + " cave"}
+                      value={bayCaves[index] || ""}
+                      onChange={(e) => {
+                        const cave = e.target.value;
+                        setBayCaves((prev) => prev.map((value, i) => i === index ? cave : value));
+                        if (activeBay === index) setTarget(cave || "flooded");
+                        setResult(null);
+                      }}
+                    >
+                      <option value="">Select cave</option>
+                      {UNDER_CAVES.map((cave) => <option key={cave.key} value={cave.key}>{caveLabel(cave.key)}</option>)}
+                    </select>
+                    <label>Start floor
+                      <select
+                        value={bayFloors[index] || "1"}
+                        onChange={(e) => {
+                          const floor = e.target.value;
+                          setBayFloors((prev) => prev.map((value, i) => i === index ? floor : value));
+                          if (activeBay === index) setFromFloor(floor);
+                          setResult(null);
+                        }}
+                      >
+                        {UNDER_STARTS.map((floor) => <option key={floor} value={floor}>{floor}</option>)}
+                      </select>
+                    </label>
+                  </div>
+                ))}
+              </div>
+              <p className="cave-note">Each bay sends its own team of 3. Select a bay to edit that team.</p>
+            </section>
+          ) : null}
+          {!STAGE_MODES.has(topMode) && topMode !== "elite" && topMode !== "mega" && topMode !== "chapterRaid" && mode !== "underground" ? (
             <section className="mode-extra">
               <h2>{modeLabel}</h2>
               <div className="grid cols-3">
@@ -743,7 +909,7 @@ export default function App() {
                     </select>
                   </Field>
                 ) : null}
-                {mode !== "duel" ? (
+                {mode !== "duel" && mode !== "underground" ? (
                   <Field label="Opponent">
                     <select value={options.some((o) => o.value === target) ? target : options[0]?.value || target} onChange={(e) => setTarget(e.target.value)}>
                       {(options.length ? options : [{ value: target, label: target }]).map((o) => (
@@ -751,7 +917,7 @@ export default function App() {
                       ))}
                     </select>
                   </Field>
-                ) : <p>Custom battle uses the opponent team below.</p>}
+                ) : mode === "duel" ? <p>Custom battle uses the opponent team below.</p> : null}
                 {mode === "league" ? (
                   <Field label="League tier">
                     <select value={leagueTier} onChange={(e) => setLeagueTier(e.target.value)}>
@@ -760,7 +926,7 @@ export default function App() {
                     </select>
                   </Field>
                 ) : null}
-                {mode === "tower" || mode === "candy" || mode === "underground" ? (
+                {mode === "tower" || mode === "candy" ? (
                   <Field label="Start floor"><input type="number" value={fromFloor} onChange={(e) => setFromFloor(e.target.value)} /></Field>
                 ) : null}
                 {mode === "bloc" ? (
@@ -919,14 +1085,22 @@ export default function App() {
             chart={DATA.chart}
             mode={mode === "chapter" && exploreKind === "raid" ? "raid" : mode}
             modeLabel={modeLabel}
-            bossName={mode === "chapterRaid" || mode === "duel" ? opponentLabel : forme ? nameOf(Number(forme)) : nameOf(foeId)}
+            bossName={mode === "underground" ? caveLabel(bayCaves[activeBay] || "") : mode === "chapterRaid" || mode === "duel" ? opponentLabel : forme ? nameOf(Number(forme)) : nameOf(foeId)}
             stageLabel={stageLabel}
             stageMode={showStages}
             limit={limit}
             bossTypes={bossTypes}
             buildRequest={() => buildRequest(true)}
             onLoadTeam={(next, raw) => {
-              setTeam(next);
+              const loaded = mode === "underground" ? next.slice(0, 3) : next;
+              setTeam(loaded);
+              if (mode === "underground") {
+                setBayTeams((prev) => {
+                  const copy = prev.slice();
+                  copy[activeBay] = loaded;
+                  return copy;
+                });
+              }
               setOpenMember(0);
               setResult(raw);
               setError("");
@@ -934,13 +1108,16 @@ export default function App() {
             renderSprite={(id, shiny, alt) => <Sprite id={id} shiny={shiny} alt={alt} />}
             nameOf={nameOf}
             pct={pct}
+            panelOpen={boxPanelOpen}
+            onPanelOpen={setBoxPanelOpen}
+            onCount={setBoxCount}
           />
 
           <section className="party-panel">
             <div className="party-head">
-              <h2><i />Party <span>{Math.min(team.length, limit)} / {limit}</span></h2>
+              <h2><i />Party{mode === "underground" ? " · Bay " + (activeBay + 1) : ""} <span>{Math.min(team.length, limit)} / {limit}</span></h2>
               <div className="party-actions">
-                <button type="button" onClick={() => setTeam(EXAMPLE)}>Load example</button>
+                <button type="button" onClick={() => setTeam(mode === "underground" ? EXAMPLE.slice(0, 3) : EXAMPLE)}>Load example</button>
                 <button type="button" onClick={() => setTeam([])}>Clear party</button>
               </div>
             </div>
@@ -1106,10 +1283,34 @@ export default function App() {
             </div>
           ) : null}
 
+          {bayResults.length ? (
+            <section className="bay-results" aria-label="Underground bay results">
+              {bayResults.map((row) => {
+                const depthRow = row.result.depth && typeof row.result.depth === "object" ? row.result.depth as Record<string, number> : null;
+                return (
+                  <button
+                    key={row.bay}
+                    type="button"
+                    className={activeBay === row.bay ? "on" : ""}
+                    onClick={() => {
+                      selectBay(row.bay);
+                      setResult(row.result);
+                    }}
+                  >
+                    <strong>Bay {row.bay + 1}</strong>
+                    <span>{caveLabel(row.cave)}</span>
+                    <span>Floor {row.floor}</span>
+                    <span>{depthRow ? "Median floor " + num(depthRow.median) : "Clear " + pct(typeof row.result.rate === "number" ? row.result.rate : 0)}</span>
+                  </button>
+                );
+              })}
+            </section>
+          ) : null}
+
           {result ? (
             <section className="results">
               <div className="results-head">
-                <h2>{modeLabel} · {opponentLabel} · {stageLabel}</h2>
+                <h2>{modeLabel} · {mode === "underground" ? caveLabel(bayCaves[activeBay] || target) : opponentLabel} · {stageLabel}</h2>
                 <span>{nRuns} trials</span>
                 <button type="button" onClick={() => setBaseline(rate)}>Set baseline</button>
               </div>
