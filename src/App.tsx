@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { MyBoxPanel } from "./MyBoxPanel";
+import { DamagePanel } from "./DamagePanel";
 import rawData from "./data.json";
 import spriteMap from "./sprite-map.json";
 import bossMetaRaw from "./boss-meta.json";
@@ -695,7 +696,7 @@ export default function App() {
   const seconds = Math.max(1, Math.round(avgTurns * 5.9));
   const totalSeconds = Math.round(attempts * seconds);
   const alive = result && Array.isArray(result.alive) ? (result.alive as number[]) : [];
-  const memberDamage = damage.map((value) => (nRuns && value > avgDamage * 3 ? value / nRuns : value));
+  const memberDamage = damage.map((value) => (nRuns ? value / nRuns : value));
   const damageTotal = memberDamage.reduce((sum, value) => sum + value, 0) || 1;
   const pickerRows = bossChoices.filter((row) => {
     const id = Number(row.value);
@@ -1248,6 +1249,22 @@ export default function App() {
                 <button key={p.id} type="button" onClick={() => setEnemies([...enemies, blank(p.id)])}>{p.name}</button>
               ))}
             </section>
+          ) : null}
+
+          {topMode === "elite" || topMode === "mega" || topMode === "chapterRaid" ? (
+            <DamagePanel
+              sim={sim}
+              request={(() => {
+                const req = buildRequest();
+                return typeof req === "string" ? null : req;
+              })()}
+              team={team.slice(0, limit)}
+              boxTick={boxCount}
+              result={result}
+              moveName={(key) => moveName(key)}
+              nameOf={nameOf}
+              renderSprite={(id, shiny, alt) => <Sprite id={id} shiny={shiny} alt={alt} />}
+            />
           ) : null}
 
           <div className="sim-bar">
