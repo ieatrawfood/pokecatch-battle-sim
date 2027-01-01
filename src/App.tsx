@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { MyBoxPanel } from "./MyBoxPanel";
-import { DamagePanel } from "./DamagePanel";
 import rawData from "./data.json";
 import spriteMap from "./sprite-map.json";
 import bossMetaRaw from "./boss-meta.json";
@@ -334,6 +333,7 @@ export default function App() {
   const [eventFight, setEventFight] = useState(false);
   const [exploreKind, setExploreKind] = useState("chapter");
   const [result, setResult] = useState<Record<string, unknown> | null>(null);
+  const [bossHp, setBossHp] = useState(0);
   const [log, setLog] = useState<BattleLogRow[]>([]);
   const [sampleWin, setSampleWin] = useState<boolean | null>(null);
   const [busy, setBusy] = useState(false);
@@ -621,6 +621,12 @@ export default function App() {
         setBayResults([]);
         const out = api.run(req);
         setResult(out);
+        try {
+          const prepared = api.setup(req);
+          setBossHp(prepared.foes[0]?.max || 0);
+        } catch {
+          setBossHp(0);
+        }
         const sampleSeed = Number(seed);
         const sample = api.sample(req, sampleSeed, 0);
         setLog(sample.log.slice(0, 80));
@@ -1252,19 +1258,23 @@ export default function App() {
           ) : null}
 
           {topMode === "elite" || topMode === "mega" || topMode === "chapterRaid" ? (
-            <DamagePanel
-              sim={sim}
-              request={(() => {
-                const req = buildRequest();
-                return typeof req === "string" ? null : req;
-              })()}
-              team={team.slice(0, limit)}
-              boxTick={boxCount}
-              result={result}
-              moveName={(key) => moveName(key)}
-              nameOf={nameOf}
-              renderSprite={(id, shiny, alt) => <Sprite id={id} shiny={shiny} alt={alt} />}
-            />
+            <section className="damage-card" aria-label="Total damage to boss">
+              <h2>Total damage to boss</h2>
+              {result && nRuns ? (
+                <div className="damage-card-stats">
+                  <div>
+                    <span>Average per run</span>
+                    <strong>{num(damage.reduce((sum, value) => sum + value, 0) / nRuns, 0)}</strong>
+                  </div>
+                  <div>
+                    <span>% of boss HP</span>
+                    <strong>{bossHp ? `${((damage.reduce((sum, value) => sum + value, 0) / nRuns / bossHp) * 100).toFixed(1)}%` : "—"}</strong>
+                  </div>
+                </div>
+              ) : (
+                <p>Run Simulate to see the total damage to the boss.</p>
+              )}
+            </section>
           ) : null}
 
           <div className="sim-bar">
