@@ -1261,16 +1261,43 @@ export default function App() {
             <section className="damage-card" aria-label="Total damage to boss">
               <h2>Total damage to boss</h2>
               {result && nRuns ? (
-                <div className="damage-card-stats">
-                  <div>
-                    <span>Average per run</span>
-                    <strong>{num(damage.reduce((sum, value) => sum + value, 0) / nRuns, 0)}</strong>
+                <>
+                  <div className="damage-card-stats">
+                    <div>
+                      <span>Average per run</span>
+                      <strong>{num(damage.reduce((sum, value) => sum + value, 0) / nRuns, 1)}</strong>
+                    </div>
+                    <div>
+                      <span>% of boss HP</span>
+                      <strong>{bossHp ? `${((damage.reduce((sum, value) => sum + value, 0) / nRuns / bossHp) * 100).toFixed(1)}%` : "—"}</strong>
+                    </div>
                   </div>
-                  <div>
-                    <span>% of boss HP</span>
-                    <strong>{bossHp ? `${((damage.reduce((sum, value) => sum + value, 0) / nRuns / bossHp) * 100).toFixed(1)}%` : "—"}</strong>
+                  <div className="damage-members">
+                    <div className="damage-member-row damage-member-head" aria-hidden="true">
+                      <span />
+                      <span>Pokémon</span>
+                      <span>Avg</span>
+                      <span>Share</span>
+                      <span>HP</span>
+                    </div>
+                    {team.slice(0, limit).map((member, index) => ({ member, index, avg: nRuns ? (damage[index] || 0) / nRuns : 0 }))
+                      .sort((a, b) => b.avg - a.avg)
+                      .map(({ member, index, avg }) => {
+                        const total = damage.reduce((sum, value) => sum + value, 0) / nRuns;
+                        const share = total ? (avg / total) * 100 : 0;
+                        return (
+                          <article key={index} className="damage-member-row">
+                            <Sprite id={member.id} shiny={member.shiny} alt={nameOf(member.id)} />
+                            <strong>{nameOf(member.id)}</strong>
+                            <span>{num(avg, 1)}</span>
+                            <span>{share.toFixed(1)}%</span>
+                            <span>{bossHp ? `${((avg / bossHp) * 100).toFixed(1)}%` : "—"}</span>
+                            <i style={{ width: `${Math.min(100, share)}%` }} />
+                          </article>
+                        );
+                      })}
                   </div>
-                </div>
+                </>
               ) : (
                 <p>Run Simulate to see the total damage to the boss.</p>
               )}
