@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { MyBoxPanel } from "./MyBoxPanel";
 import rawData from "./data.json";
 import spriteMap from "./sprite-map.json";
 import bossMetaRaw from "./boss-meta.json";
@@ -133,38 +134,6 @@ function guideMember(id: number): Member {
 const EXAMPLE: Member[] = [248, 94, 212, 47, 442, 130].map(guideMember);
 const REGIONS = ["kanto", "johto", "hoenn", "sinnoh", "unova", "kalos"];
 const GUIDE = "https://eeeeeeeedison.github.io/pokecatch-online-guide/en";
-const SIDEBAR = [
-  { title: "Team Guides", tone: "red", items: [
-    ["Progression", GUIDE + "/guides/progression"],
-    ["Zero-to-All Route", GUIDE + "/guides/zero-to-all"],
-    ["Elite Challenges", GUIDE + "/guides/elite-challenges"],
-    ["Pokéblock Boss", GUIDE + "/guides/pokeblock-boss"],
-    ["Underground", GUIDE + "/guides/underground"],
-    ["Candy Factory", GUIDE + "/guides/candy-factory"],
-  ]},
-  { title: "Priority & Tiers", tone: "green", items: [
-    ["Growth Route", GUIDE + "/tiers/growth-route"],
-    ["Core Training", GUIDE + "/tiers/core-training"],
-    ["Tower Training", GUIDE + "/tiers/tower-training"],
-    ["Shiny Trades", GUIDE + "/tiers/shiny-trades"],
-  ]},
-  { title: "Tools", tone: "blue", items: [
-    ["My Box", GUIDE + "/tools/my-box"],
-    ["Elite Rewards", GUIDE + "/tools/elite-rewards"],
-    ["Win Rate Simulator", GUIDE + "/tools/win-rate"],
-  ]},
-  { title: "Reference", tone: "purple", items: [
-    ["Pokédex", GUIDE + "/reference/pokedex"],
-    ["AFK Farming", GUIDE + "/reference/afk-farming"],
-    ["Honey Tree", GUIDE + "/reference/honey-tree"],
-    ["Mega Evolution", GUIDE + "/reference/mega-evolution"],
-    ["Boss Aura", GUIDE + "/reference/boss-aura"],
-    ["Trade Market", GUIDE + "/reference/trade-market"],
-    ["Game Corner", GUIDE + "/reference/game-corner"],
-    ["Secrets & Puzzles", GUIDE + "/reference/secrets-puzzles"],
-  ]},
-];
-
 function teamLimit(mode: string): number {
   if (mode === "underground") return 3;
   if (mode === "raid") return 2;
@@ -459,15 +428,15 @@ export default function App() {
     else setTeam(next);
   }
 
-  function buildRequest(): Record<string, unknown> | string {
+  function buildRequest(forBuilder = false): Record<string, unknown> | string {
     const n = Number(runs);
     const s = Number(seed);
     if (![100, 1000, 10000].includes(n)) return "Samples must be 100, 1,000, or 10,000.";
     if (!Number.isInteger(s) || s < 0 || s > 2147483647) return "Seed must be a whole number from 0 to 2147483647.";
     const limit = teamLimit(mode === "chapter" && exploreKind === "raid" ? "raid" : mode);
-    const party = team.slice(0, limit);
+    const party = forBuilder ? [blank(1)] : team.slice(0, limit);
     if (!party.length) return "Add at least one Pokémon.";
-    for (const m of party) {
+    if (!forBuilder) for (const m of party) {
       if (m.level < 1 || m.level > 100) return "Levels must be from 1 to 100.";
       if (m.shiny && (m.shinyBonus < 0 || m.shinyBonus > 20 || m.shinyBonus % 2 !== 0)) return "Shiny Dex bonus must be 0–20% in steps of 2.";
     }
@@ -646,18 +615,6 @@ export default function App() {
         </div>
       </header>
       <div className="frame">
-        <aside className="sidebar">
-          {SIDEBAR.map((group) => (
-            <div key={group.title} className="side-group">
-              <p className={"side-title " + group.tone}>{group.title}</p>
-              {group.items.map(([label, href]) => (
-                <a key={label} className={label === "Win Rate Simulator" ? "side-link on" : "side-link"} href={href}>
-                  {label}
-                </a>
-              ))}
-            </div>
-          ))}
-        </aside>
         <main className="tool">
           <h1 className="tool-banner">
             <span className="banner-icon">▥</span>
@@ -955,6 +912,29 @@ export default function App() {
               ) : null}
             </p>
           ) : null}
+
+          <MyBoxPanel
+            sim={sim}
+            dex={DATA.dex}
+            chart={DATA.chart}
+            mode={mode === "chapter" && exploreKind === "raid" ? "raid" : mode}
+            modeLabel={modeLabel}
+            bossName={mode === "chapterRaid" || mode === "duel" ? opponentLabel : forme ? nameOf(Number(forme)) : nameOf(foeId)}
+            stageLabel={stageLabel}
+            stageMode={showStages}
+            limit={limit}
+            bossTypes={bossTypes}
+            buildRequest={() => buildRequest(true)}
+            onLoadTeam={(next, raw) => {
+              setTeam(next);
+              setOpenMember(0);
+              setResult(raw);
+              setError("");
+            }}
+            renderSprite={(id, shiny, alt) => <Sprite id={id} shiny={shiny} alt={alt} />}
+            nameOf={nameOf}
+            pct={pct}
+          />
 
           <section className="party-panel">
             <div className="party-head">
