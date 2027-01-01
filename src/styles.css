@@ -109,28 +109,13 @@ h1, h2, h3, p { margin: 0; }
   border-radius: 999px;
   padding: 2px 8px;
 }
-.banner-city {
+.banner-logo {
   margin-left: auto;
-  width: 320px;
-  height: 54px;
-  border-radius: 4px;
-  background:
-    radial-gradient(circle at 86% 28%, #f6e7a8 0 7px, transparent 8px),
-    linear-gradient(#f0c14d, #f0c14d) 16px 30px / 8px 16px no-repeat,
-    linear-gradient(#f7d98a, #f7d98a) 30px 18px / 12px 28px no-repeat,
-    linear-gradient(#d7a0c8, #d7a0c8) 48px 24px / 10px 22px no-repeat,
-    linear-gradient(#9ec8ff, #9ec8ff) 64px 12px / 14px 34px no-repeat,
-    linear-gradient(#f0c14d, #f0c14d) 84px 22px / 10px 24px no-repeat,
-    linear-gradient(#cbb8ff, #cbb8ff) 100px 16px / 16px 30px no-repeat,
-    linear-gradient(#f7d98a, #f7d98a) 122px 26px / 8px 20px no-repeat,
-    linear-gradient(#9ec8ff, #9ec8ff) 138px 10px / 12px 36px no-repeat,
-    linear-gradient(#d7a0c8, #d7a0c8) 156px 20px / 14px 26px no-repeat,
-    linear-gradient(#f0c14d, #f0c14d) 176px 24px / 10px 22px no-repeat,
-    linear-gradient(#cbb8ff, #cbb8ff) 192px 14px / 18px 32px no-repeat,
-    linear-gradient(#9ec8ff, #9ec8ff) 216px 18px / 12px 28px no-repeat,
-    linear-gradient(#f7d98a, #f7d98a) 234px 26px / 10px 20px no-repeat,
-    linear-gradient(#d7a0c8, #d7a0c8) 250px 16px / 14px 30px no-repeat,
-    linear-gradient(180deg, #4a3478, #243e78);
+  height: 42px;
+  width: auto;
+  max-width: min(320px, 46%);
+  object-fit: contain;
+  image-rendering: pixelated;
 }
 
 .mode-toolbar {
@@ -329,36 +314,64 @@ h1, h2, h3, p { margin: 0; }
   align-items: end;
   justify-items: center;
   min-height: 188px;
-  padding: 10px 12px 14px;
+  padding: 10px 12px 16px;
   position: relative;
   overflow: hidden;
-  background: transparent;
+  background: #1a2744;
 }
-.vs-art { position: absolute; inset: 0; width: 100%; height: 100%; }
+.vs-art {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: fill;
+  image-rendering: pixelated;
+  pointer-events: none;
+}
 .vs-fighter {
   position: relative;
   z-index: 1;
   display: grid;
   justify-items: center;
+  align-items: end;
+  width: 42%;
+  min-height: 132px;
   background: transparent;
+}
+.vs-fighter::before {
+  content: "";
+  position: absolute;
+  left: 8%;
+  right: 8%;
+  bottom: 2px;
+  height: 22px;
+  border-radius: 50%;
+  background: #15345566;
+  border: 2px solid #ffffff99;
+  box-shadow: 0 4px #0a1c384a;
 }
 .vs-fighter .sprite,
 .vs-fighter .sprite.fallback {
-  width: 96px;
-  height: 96px;
+  position: relative;
+  z-index: 1;
+  width: 108px;
+  height: 108px;
   background: transparent;
   image-rendering: pixelated;
+  filter: drop-shadow(0 4px 0 #12274752);
 }
-.vs-fighter.lead { padding-bottom: 8px; }
+.vs-fighter.lead { padding-bottom: 10px; }
 .vs-fighter.lead .sprite { transform: scaleX(-1); }
-.vs-fighter.foe { padding-bottom: 28px; }
+.vs-fighter.foe { padding-bottom: 18px; }
 .vs-scene b {
   z-index: 1;
   align-self: center;
-  color: #fff6c8;
+  color: #ffe285;
   font-size: 28px;
+  font-style: italic;
   letter-spacing: 0.04em;
-  text-shadow: 0 2px 0 #3d6b2e, 0 0 10px rgba(20, 40, 16, 0.45);
+  transform: rotate(-8deg);
+  text-shadow: 0 3px #132544, 2px 0 #132544, -2px 0 #132544, 0 -2px #132544;
 }
 
 .boss-picker {
@@ -725,7 +738,21 @@ th, td { text-align: left; padding: 4px 6px; border-bottom: 1px solid var(--line
   .sim-bar input, .sim-bar select { flex: 1; width: 100%; }
   .simulate { width: 100%; justify-self: stretch; }
   .my-box-paste { flex-direction: column; }
+  .tool-banner {
+    flex-wrap: wrap;
+    align-items: center;
+    row-gap: 6px;
+  }
+  .banner-logo {
+    margin-left: 0;
+    flex: 1 0 100%;
+    width: min(280px, 100%);
+    max-width: 100%;
+    height: 36px;
+    object-position: left center;
+  }
   .boss-banner { grid-template-columns: 1fr; }
   .vs-scene { min-height: 176px; }
-  .vs-fighter .sprite, .vs-fighter .sprite.fallback { width: 78px; height: 78px; }
+  .vs-fighter { min-height: 112px; }
+  .vs-fighter .sprite, .vs-fighter .sprite.fallback { width: 84px; height: 84px; }
 }
